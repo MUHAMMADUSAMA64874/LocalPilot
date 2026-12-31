@@ -73,10 +73,10 @@ param([switch]$NoModel,[switch]$Uninstall,[string]$Folder,[string]$Package,[swit
         $base='https://github.com/ggml-org/llama.cpp/releases/download/b13368'
         $memory=0
         try{$memory=[int](& nvidia-smi.exe --query-gpu=memory.total --format=csv,noheader,nounits 2>$null | Select-Object -First 1)}catch{}
-        $parts=if($memory -ge 5500 -and !$NoModel){@(
+        $parts=@(if($memory -ge 5500 -and !$NoModel){@(
             @('llama-b13368-bin-win-cuda-12.4-x64.zip','3295675782A69300436556F588FC56C3BD09200C6C9A259ACA1114C0BCD56654'),
             @('cudart-llama-bin-win-cuda-12.4-x64.zip','8C79A9B226DE4B3CACFD1F83D24F962D0773BE79F1E7B75C6AF4DED7E32AE1D6'))}
-            else{,@('llama-b13368-bin-win-cpu-x64.zip','6DDC1B22F4D41C191097CB1474E6CCC64D76F006C2B178CB04C61E64CDDC103F')}
+            else{,@('llama-b13368-bin-win-cpu-x64.zip','6DDC1B22F4D41C191097CB1474E6CCC64D76F006C2B178CB04C61E64CDDC103F')})
         $stage="$Folder\tmp\llama"
         foreach($part in $parts){
             Get-Part "$base/$($part[0])" $part[1] "$Folder\tmp\$($part[0])" 'the model runtime'
