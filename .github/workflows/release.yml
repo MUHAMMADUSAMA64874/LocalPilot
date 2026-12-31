@@ -12,9 +12,12 @@ concurrency:
 
 jobs:
   screens:
-    name: Language and screen tests
+    name: Language and screen tests (${{ matrix.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      matrix:
+        part: [other, en, roman, ur]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,9 +25,13 @@ jobs:
           node-version: 22
       - run: npm install --no-save --no-package-lock playwright && npx playwright install --with-deps chromium
       - run: |
-          for test in thousand quick-route file-routes phonetic home-unit voice-routing phase2 revision pilot ui desktop file-ui documents models interface; do
+          tests=interface views=$(printf '%s,' ${{ matrix.part }}-{light,dark}-{1140,820,439,360})
+          if [ ${{ matrix.part }} = other ]; then
+            tests='thousand quick-route file-routes phonetic home-unit voice-routing phase2 revision pilot ui desktop file-ui documents models' views=
+          fi
+          for test in $tests; do
             echo "== $test"
-            if ! node "studio/test/$test.cjs" > test.log 2>&1; then
+            if ! node "studio/test/$test.cjs" ${views:+--view "${views%,}"} > test.log 2>&1; then
               cat test.log
               echo "::error title=$test::$(tail -c 3000 test.log | sed ':a;N;$!ba;s/\n/%0A/g')"
               exit 1
@@ -138,3 +145,25 @@ jobs:
             --notes "$(git log -1 --format=%B)
 
           Install or update: \`irm https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/install.ps1 | iex\`"
+
+  try:
+    name: Install with the public command
+    needs: publish
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      SCRIPT: https://raw.githubusercontent.com/${{ github.repository }}/main/install.ps1
+    steps:
+      - name: Install, open, close and remove
+        shell: powershell
+        run: |
+          irm $env:SCRIPT | iex
+          foreach($i in 1..60){Start-Sleep 1; $app=Get-Process LocalPilot -ErrorAction SilentlyContinue; if($app.MainWindowTitle){break}}
+          if($app.MainWindowTitle -notlike 'LocalPilot v*'){throw 'The window did not open.'}
+          "::notice title=Public command::$($app.MainWindowTitle) installed and opened"
+          Start-Sleep 10
+          [void]$app.CloseMainWindow()
+          if(!$app.WaitForExit(20000)){throw 'The window did not close.'}
+          Start-Sleep 10
+          & ([scriptblock]::Create((irm $env:SCRIPT))) -Uninstall
+          if(Test-Path "$env:LOCALAPPDATA\LocalPilot"){throw 'Files were left behind.'}
