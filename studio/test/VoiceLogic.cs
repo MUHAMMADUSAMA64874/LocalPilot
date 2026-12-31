@@ -109,6 +109,8 @@ internal static class VoiceLogic {
     // A complete proposed caption can be shown before the correction window
     // closes. It must never authorize a turn or survive a queued correction.
     static void PendingCorrection(){
+        // The first use loads the JSON library. On a slow PC that outlasts the 0.8 s offer.
+        Id(new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new Map{{"id","warm"}}));
         int offers=0,final=0,interrupts=0,captions=0;string text="",caption="";
         Func<bool> first=null;VoiceTurns turns=null;
         CoreClient.Hears=true;
