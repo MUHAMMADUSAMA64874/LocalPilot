@@ -1,0 +1,22 @@
+/* Reviewing file moves */
+.fmTop,.fmEnd,.fmRow{display:flex;align-items:center;gap:10px}
+.fmTop,.fmEnd{justify-content:space-between;flex-wrap:wrap}
+.fmTop{margin-bottom:4px}
+.fmTop .pReviewTitle{margin:0}
+.fmEnd{margin-top:12px}
+.fmEnd small{flex:1;min-width:150px;font-size:13px;color:var(--muted)}
+.fmEnd .pPlanBar{margin:0;margin-inline-start:auto}
+.fmRows{max-height:clamp(120px,26vh,240px);overflow-y:auto;margin-top:10px;border-block:1px solid var(--line);overscroll-behavior:contain;scrollbar-gutter:stable}
+.fmRow{padding:7px 3px;color:var(--muted)}
+.fmRow+.fmRow{border-top:1px solid var(--line)}
+.fmRow :is(span,b){flex:1;min-width:0;overflow-wrap:anywhere;unicode-bidi:plaintext;text-align:start}
+.fmRow span{flex:1.8;color:var(--ink)}
+.fmRow b{font-weight:550;color:var(--accent)}
+#orgNameBox{margin-top:0}
+#pReview .fmNew{margin-top:10px;padding:10px 12px;border-radius:8px;font-size:17px;background:var(--bg);color:var(--ink)}
+@media(max-width:550px){
+ .fmEnd small{flex-basis:100%}
+ .fmRow{gap:7px}.fmRow span{flex:1.2}.fmRow>svg:first-child{display:none}
+ .fmEnd .pPlanBar{width:100%}
+ #pReview{padding:12px 13px}
+}

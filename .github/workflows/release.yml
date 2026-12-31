@@ -1,0 +1,140 @@
+name: Release
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screens:
+    name: Language and screen tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --no-package-lock playwright && npx playwright install --with-deps chromium
+      - run: |
+          for test in thousand quick-route file-routes phonetic home-unit voice-routing phase2 revision pilot ui desktop file-ui documents models interface; do
+            echo "== $test"
+            if ! node "studio/test/$test.cjs" > test.log 2>&1; then
+              cat test.log
+              echo "::error title=$test::$(tail -c 3000 test.log | sed ':a;N;$!ba;s/\n/%0A/g')"
+              exit 1
+            fi
+            tail -n 1 test.log
+          done
+
+  build:
+    name: Build
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and package
+        shell: pwsh
+        run: |
+          try { ./build.ps1 *>&1 | Tee-Object -FilePath build.log }
+          catch {
+            "$_" | Tee-Object -FilePath build.log -Append
+            "::error title=Build::" + ((Get-Content build.log -Tail 40) -join '%0A')
+            exit 1
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app
+          path: |
+            dist/LocalPilot-windows-x64.zip
+            dist/Smoke.exe
+          retention-days: 7
+
+  install:
+    name: Install and try on a clean PC
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      PLACE: C:\Try LocalPilot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+          path: app
+      - uses: actions/cache@v4
+        with:
+          path: C:\Try LocalPilot\models
+          key: models-${{ hashFiles('install.ps1') }}
+      - name: Install
+        shell: powershell
+        run: |
+          try { .\install.ps1 -Folder $env:PLACE -Package app\LocalPilot-windows-x64.zip -NoStart }
+          catch { "::error title=Install::$_ $($_.InvocationInfo.PositionMessage -replace '\r?\n','%0A')"; exit 1 }
+      - name: Speak and ask
+        shell: powershell
+        run: |
+          $lines=@(app\Smoke.exe $env:PLACE studio\test\count.wav)
+          $code=$LASTEXITCODE
+          $lines | ForEach-Object {"::notice title=Real models::$_"}
+          exit $code
+      - name: Open the window
+        shell: powershell
+        run: |
+          $app=Start-Process -FilePath "$env:PLACE\LocalPilot.exe" -PassThru
+          foreach($i in 1..60){Start-Sleep 1; $app.Refresh(); if($app.MainWindowTitle){break}}
+          Start-Sleep 20
+          $app.Refresh()
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          $area=[Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $image=New-Object Drawing.Bitmap $area.Width,$area.Height
+          [Drawing.Graphics]::FromImage($image).CopyFromScreen(0,0,0,0,$image.Size)
+          $image.Save("$pwd\window.png")
+          $memory=(Get-Process LocalPilot,localpilot-core,LocalPilot.Voice,llama-server,msedgewebview2 -ErrorAction SilentlyContinue | ForEach-Object {'{0} {1:N0} MB' -f $_.Name,($_.WorkingSet64/1MB)}) -join ', '
+          "::notice title=Window::$($app.MainWindowTitle) | $memory"
+          if($app.HasExited -or $app.MainWindowTitle -notlike 'LocalPilot v*'){throw 'The window did not open.'}
+          [void]$app.CloseMainWindow()
+          if(!$app.WaitForExit(20000)){throw 'The window did not close.'}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: window
+          path: window.png
+          if-no-files-found: ignore
+      - name: Remove
+        shell: powershell
+        run: |
+          robocopy "$env:PLACE\models" "$env:RUNNER_TEMP\models" /E /MOVE /NFL /NDL /NJH /NJS | Out-Null
+          .\install.ps1 -Folder $env:PLACE -Uninstall
+          if(Test-Path -LiteralPath $env:PLACE){throw 'Files were left behind.'}
+          robocopy "$env:RUNNER_TEMP\models" "$env:PLACE\models" /E /MOVE /NFL /NDL /NJH /NJS | Out-Null
+          exit 0
+
+  publish:
+    name: Publish
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [screens, build, install]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: app
+          path: app
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          number=$(grep -oP 'Number="\K[0-9.]+' studio/Profile.cs)
+          gh release create "v$number.$GITHUB_RUN_NUMBER" app/LocalPilot-windows-x64.zip \
+            --target "$GITHUB_SHA" --title "LocalPilot $number (build $GITHUB_RUN_NUMBER)" --latest \
+            --notes "$(git log -1 --format=%B)
+
+          Install or update: \`irm https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/install.ps1 | iex\`"

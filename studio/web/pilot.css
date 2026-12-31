@@ -1,0 +1,135 @@
+/* Conversation and the talk box */
+.pMain{width:100%;container-type:inline-size}
+#pWelcome{padding-bottom:18px}
+.pIntro{display:flex;align-items:center;justify-content:space-between;gap:20px}
+.pFlight{width:min(26%,216px);height:auto}
+[dir=rtl] .pFlight{transform:scaleX(-1)}
+@container(max-width:700px){.pFlight{display:none}}
+#pWelcome h1{font-size:clamp(23px,4.2cqw,32px)}
+.pCompose{padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--lift);transition:border-color .13s}
+.pCompose:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 14%,transparent),var(--lift)}
+@media(forced-colors:active){.pCompose:focus-within{outline:2px solid Highlight;outline-offset:2px}}
+#ask{height:clamp(62px,10vh,104px);min-height:54px;max-height:190px;padding:4px 6px;border:0;resize:none;background:none;font-size:17px;line-height:1.5;unicode-bidi:plaintext}
+#ask:focus-visible{outline:0}
+.pBar,.pTools,.pSend,.pUnder,.pSection,.pLine,.pMeta,.pShortcuts,.pPlanBar,.pFoot,.pBy,.pReviewTitle,#pLive{display:flex;align-items:center}
+.pBar{justify-content:space-between;gap:10px;margin-top:8px}
+.pTools,.pSend{gap:6px}
+#pMode,.pSquare,#pAsk{height:42px;border-radius:9px;color:var(--muted)}
+#pMode{gap:7px;padding:0 11px;color:var(--ink);background:var(--soft)}
+.pSquare{width:38px}
+:is(#pMode,.pSquare):hover:not(:disabled){color:var(--ink);background:color-mix(in srgb,var(--soft) 82%,var(--ink))}
+#pAsk{width:42px;color:#fff;background:var(--fill)}
+#pAsk:hover:not(:disabled){background:var(--fill-over)}
+#pAsk:disabled{opacity:1;color:var(--muted);background:var(--soft)}
+#pAsk.cancel{background:var(--danger-fill)}
+#pMic{height:42px;min-width:124px;padding:0 20px;border-radius:21px;font-size:16px;font-weight:650;color:var(--voice-ink);background:var(--voice)}
+#pMic:hover:not(:disabled){background:var(--voice-over)}
+#pMic.active{color:#fff;background:var(--fill)}
+#pMic.active:hover{background:var(--fill-over)}
+.pUnder{justify-content:space-between;gap:10px;min-height:40px;padding:4px 6px;font-size:13px;color:var(--muted)}
+#pPrivacy{display:flex;flex-wrap:wrap;gap:0 16px}
+.pUnder button{gap:6px;min-height:28px;color:var(--accent);white-space:nowrap}
+.pUnder button:hover{text-decoration:underline;text-underline-offset:4px}
+
+/* Listening fills the box: live words on one side, moving bars on the other. */
+#pLive{gap:12px;min-height:46px;padding:4px 6px;color:var(--ink)}
+#pLive .spin{color:var(--accent)}
+#pLive:has(.pWave){min-height:clamp(70px,12vh,116px);gap:18px}
+#pLive:has(.pWave) #pRunning{font-size:20px}
+#pRunning{flex:1;min-width:0;max-height:150px;overflow:auto;overflow-wrap:anywhere;unicode-bidi:plaintext}
+.pWave{display:flex;align-items:center;gap:4px;height:44px;flex:none}
+.pWave b{width:5px;height:100%;border-radius:3px;background:var(--voice);transform:scaleY(.18);animation:heard 1.15s ease-in-out infinite}
+[data-theme=light] .pWave b{background:#e09b06}
+.pWave b:nth-child(2n){animation-delay:-.34s}.pWave b:nth-child(3n){animation-delay:-.71s}.pWave b:nth-child(4n+1){animation-delay:-.93s}
+@keyframes heard{50%{transform:scaleY(.94)}}
+@media(prefers-reduced-motion:reduce){.pWave b{transform:scaleY(.4)}.pWave b:nth-child(2n){transform:scaleY(.8)}.pWave b:nth-child(3n){transform:scaleY(.6)}}
+#talkLive{margin:4px 0 8px;padding:9px 12px;border-radius:9px;background:var(--soft);overflow-wrap:anywhere}
+#talkLive:before{content:"";display:inline-block;width:8px;height:8px;margin-inline-end:9px;border-radius:50%;background:var(--danger-fill)}
+
+/* Start page */
+.pSection{justify-content:space-between;gap:10px;margin:clamp(18px,3.6vh,38px) 0 8px}
+.pQuick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid var(--line);border-radius:14px;background:var(--surface);padding:4px}
+.pQuickItem{justify-content:flex-start;gap:12px;min-width:0;padding:14px 12px;text-align:start;border-radius:10px}
+.pQuickItem:focus-visible{outline-offset:-2px}
+.pQuickItem svg{width:36px;height:36px;padding:8px;border-radius:10px;color:var(--accent);background:var(--soft)}
+.pQuickItem:hover{background:var(--soft)}
+.pQuickItem:hover svg{background:var(--surface)}
+.pQuickItem span{min-width:0;overflow-wrap:anywhere}
+.pQuickItem b{display:block;font-weight:600;font-size:14.5px}
+.pQuickItem small{display:block;margin-top:3px;color:var(--muted);font-size:13.5px;font-weight:400}
+.pFoot{justify-content:space-between;gap:6px 14px;flex-wrap:wrap;padding:14px 6px 0}
+
+/* Messages */
+/* Once there is something to read, the talk box stays at the foot of the window. */
+.pMain:has(#pWelcome[hidden]){display:flex;flex-direction:column;min-height:calc(100dvh - var(--above) - 14px)}
+.pMain:has(#pWelcome[hidden])>*{flex:none}
+.pMain:has(#pWelcome[hidden])>#conversation{flex:1 0 96px;height:0;min-height:96px}
+/* A plan needs the room while it waits for approval. */
+.pMain:has(#pReview:not([hidden])) #ask{height:50px;min-height:50px}
+.pMain:has(#pReview:not([hidden]))>#conversation{flex-basis:64px;min-height:64px}
+body:has(#pWelcome[hidden]) main{padding-top:20px;padding-bottom:14px}
+#conversation{display:flow-root;overflow:auto;padding:2px 6px 10px;scrollbar-gutter:stable;overscroll-behavior:contain}
+.pTurn{display:flex;margin-bottom:16px}
+.pWords{max-width:88%;min-width:0}
+.pMe{justify-content:flex-end}
+.pMe .pWords{padding:9px 15px 6px;border-radius:14px;background:var(--soft)}
+.pMe .pMeta{justify-content:flex-end;margin-top:0}
+.pAnswer .pWords{padding-inline-start:14px;border-inline-start:3px solid var(--voice)}
+.pBy,.pReviewTitle{gap:7px;margin-bottom:5px;font-weight:600;font-size:13px;color:var(--accent)}
+.pText{font-size:16px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext;color:var(--ink)}
+.pMeta{flex-wrap:wrap;gap:0 16px;margin-top:4px}
+.pMeta .pLink{font-size:13px}
+.pFiles{margin-top:9px;border-top:1px solid var(--line)}
+.pFile{width:100%;justify-content:flex-start;gap:12px;padding:9px 4px;text-align:start;border-bottom:1px solid var(--line);color:var(--accent)}
+.pFile:hover{background:var(--soft)}
+.pFile>span{flex:1;min-width:0}
+.pFile b{display:block;font-weight:600;color:var(--ink);overflow-wrap:anywhere;unicode-bidi:plaintext}
+[dir=rtl] .pFile .facts{justify-content:flex-end}
+
+/* Approval. Nothing runs from here without the button. */
+#pReview{margin:2px 0 14px;padding:15px 18px;border:1px solid var(--accent);border-radius:14px;background:var(--surface)}
+#pReview h3{font-size:18px;overflow-wrap:anywhere;unicode-bidi:plaintext}
+#pReview p{margin-top:4px;max-height:142px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext}
+.pPlanBar{justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:12px}
+.pPlanBar .pLink{margin-inline-end:auto}
+.pLine{justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid var(--line)}
+.pLine>:first-child{flex:1;min-width:0;justify-content:flex-start}
+.pLine>:last-child{flex:none}
+#pTarget .pLine{margin-bottom:10px;padding:4px 12px;border:0;border-radius:9px;background:var(--soft)}
+#pTarget .pLine button:first-child span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+
+/* Settings and menus */
+.pPrefs{display:flex;flex-direction:column;gap:14px}
+.pPrefs p{font-size:13.5px;margin-top:-6px}
+.pPrefs .detail{padding:2px 0}
+.pPrefs .detail p{margin-top:3px}
+.pSelect{display:block;font-weight:600}
+.pSelect :is(input,select){margin-top:6px;font-weight:400}
+.pActions{display:grid;gap:6px;margin:12px 0;max-height:42vh;overflow:auto}
+.pChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:12px 0 22px}
+.pickTool{justify-content:flex-start;gap:10px;min-height:40px;padding:8px 12px;border-radius:8px;text-align:start;overflow-wrap:anywhere;background:var(--bg);color:var(--ink)}
+.pickTool svg{color:var(--accent)}
+.pickTool:hover{background:var(--soft)}
+.pFind{display:flex;align-items:flex-end;flex-wrap:wrap;gap:8px;margin:10px 0}
+.pFind label{flex:1 1 130px;min-width:0}
+.pShortcuts{flex-wrap:wrap;gap:6px 18px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+#geminiSetup{display:grid;gap:12px;padding:14px;border-radius:10px;background:var(--bg)}
+#geminiSetup p{margin:0}
+
+@container(max-width:600px){
+ .pQuick{grid-template-columns:1fr}
+ .pQuickItem{padding:10px 8px}
+ .pWords{max-width:96%}
+ .pCompose{padding:11px}
+ #ask{font-size:16px}
+}
+@container(max-width:430px){
+ .pSquare{width:34px}
+ #pMode{padding:0 8px}
+ #pMic{min-width:0;padding:0 15px;font-size:15px}
+ .pTools{gap:2px}
+ .pWave b:nth-child(n+6){display:none}
+ #pLive:has(.pWave){gap:12px}
+}
+@container(max-width:345px){.pTools .pSquare:last-child{display:none}}
+@media(max-width:480px){.mini #pStart{display:none}}

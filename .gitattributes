@@ -1,0 +1,12 @@
+* text=auto
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.cjs text eol=lf
+*.js text eol=lf
+*.exe binary
+*.dll binary
+*.onnx binary
+*.wav binary
+*.zip binary
+*.ttf binary
+*.ico binary

@@ -1,0 +1,71 @@
+/* Local models */
+#modelsView{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#modelsView .link{font-size:13px;flex:none}
+#modelsView :is(.btn,.outline){white-space:nowrap}
+.mdBar,.mdName,.mdSelected,.mdState,.mdAddress>div,.mdProgress{display:flex;align-items:center;gap:12px}
+.mdBar{justify-content:space-between;flex-wrap:wrap}
+.mdTitle{margin-bottom:5px}
+.mdActive,.mdLoading{margin-top:20px;padding:18px 20px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.mdLoading{min-height:120px;color:var(--muted)}
+.mdChip{display:grid;place-items:center;width:42px;height:42px;flex:none;border-radius:9px;background:var(--soft);color:var(--accent)}
+.mdName{flex:1;min-width:0}
+.mdName h2{font-size:19px}
+.mdHelp,.mdProgress,.mdResults{margin-top:15px;padding-top:13px;border-top:1px solid var(--line);font-size:13.5px}
+.mdResults dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:12px;margin-bottom:10px}
+.mdResults dt{color:var(--muted)}
+.mdResults dd{font-size:21px;font-weight:600;letter-spacing:-.02em}
+.mdResults details{margin-bottom:8px}
+.mdResults ul{display:flex;flex-wrap:wrap;gap:7px;list-style:none;padding:0;margin:8px 0}
+.mdResults li{padding:3px 9px;border-radius:6px;background:var(--soft)}
+.mdProgress{color:var(--muted)}
+.mdProgress span{flex:none}
+#modelsView progress{display:block;width:100%;min-width:0;height:8px;appearance:none;border:0;background:none}
+#modelsView progress::-webkit-progress-bar{background:var(--line);border-radius:4px}
+#modelsView progress::-webkit-progress-value{background:var(--fill);border-radius:4px}
+.mdSub{min-height:32px;margin:24px 0 5px}
+.mdPrivacy{font-size:13.5px;margin-bottom:12px}
+.mdRows{border-bottom:1px solid var(--line)}
+.mdRow{display:grid;grid-template-columns:minmax(130px,.85fr) minmax(0,1.45fr) minmax(96px,.7fr);gap:14px;align-items:center;min-height:56px;padding:8px 2px;border-top:1px solid var(--line)}
+.mdRow strong{font-weight:600}
+.mdRow small{display:block;font-size:12.5px;color:var(--muted)}
+[dir=rtl] .mdRow small{text-align:end}
+.mdChoice{min-width:0;color:var(--muted)}
+.mdControl{justify-self:end}
+.mdControl .outline{min-height:34px}
+.mdSelected,.mdState{gap:7px;font-size:13.5px}
+.mdSelected{color:var(--ok);font-weight:600}
+.mdState:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--edge)}
+.mdAddress{margin-bottom:13px;padding:14px 16px;border-radius:10px;background:var(--soft)}
+.mdAddress label{display:block;margin-bottom:6px;font-weight:600}
+.mdAddress input{flex:1}
+#model-invalid:not(:empty),#modelsView .mdProblem{color:var(--danger)}
+#model-invalid:not(:empty){margin-top:7px;font-size:13.5px}
+.mdCapacity{margin-bottom:8px;font-size:13.5px}
+.mdNote{margin-top:7px;font-size:13.5px}
+#modelsView :is(.mdProblem,.mdNotice){margin-top:13px;padding:10px 13px;border-radius:8px}
+#modelsView .mdProblem{background:var(--danger-soft)}
+#modelsView .mdNotice{background:var(--soft);color:var(--ink)}
+#model-files{margin-top:14px;padding-top:9px;border-top:1px solid var(--line);font-size:13.5px}
+#model-files ul{list-style:none;padding:0;margin:6px 0}
+#model-files li{display:grid;grid-template-columns:minmax(0,1fr) 135px 135px;gap:12px;padding:9px 2px;border-top:1px solid var(--line)}
+#model-files li b{margin-inline-start:8px;font-weight:600;color:var(--ok)}
+#model-files li>span:not(:first-child){color:var(--muted);text-align:end}
+#modelsView summary{width:fit-content;padding-block:5px;cursor:pointer;color:var(--accent);font-weight:550}
+#modelsView summary:hover{text-decoration:underline;text-underline-offset:4px}
+@media(max-width:630px){
+ .mdActive,.mdLoading{padding:15px}
+ .mdRow{grid-template-columns:minmax(115px,.9fr) minmax(0,1.3fr) minmax(80px,auto);gap:8px}
+ .mdAddress>div,.mdProgress{flex-wrap:wrap}
+ .mdAddress input{flex-basis:100%}
+ #model-files li{grid-template-columns:1fr 1fr;gap:2px 10px}
+ #model-files li>span:first-child{grid-column:1/-1}
+ #model-files li>span:nth-child(2){text-align:start}
+}
+@media(max-width:480px){
+ .mdName{flex-basis:100%}
+ .mdActive .btn,.mdActive .outline{width:100%}
+ .mdRow{grid-template-columns:minmax(0,1fr) auto}
+ .mdRow:has(select) .mdChoice{grid-row:2;grid-column:1/-1}
+ .mdRow:not(:has(select)){grid-template-columns:minmax(0,1fr) auto auto}
+ .mdControl:empty{display:none}
+}

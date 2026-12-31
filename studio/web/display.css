@@ -1,0 +1,77 @@
+/* Urdu type, and the voice panels. Nastaliq is tall and slopes down to the left, so Urdu text
+   gets more height, never tighter letter spacing, and larger small text. */
+@font-face{font-family:LocalUrdu;src:url(https://localpilot.invalid/Noto.ttf) format('truetype');font-weight:400 700;font-display:swap;unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF}
+:is(.pText,#ask,#pRunning,#talkLive,.planText,.command,.summary strong,.step strong,.pcDesc p,.pFile b,.fmRow span,.fmNew,#pReview h3,h1,input,textarea):dir(rtl){font-family:LocalUrdu,'Segoe UI Variable Text','Segoe UI',sans-serif;letter-spacing:0}
+:is(.pText,.planText):dir(rtl){font-size:18px;line-height:2.15}
+:is(#ask,#pRunning,.command):dir(rtl){line-height:2.05}
+:is(.summary strong,.step strong,.pFile b,.fmRow span,.pcDesc p,h1,#pReview h3):dir(rtl){line-height:2}
+[dir=rtl] body{font-family:LocalUrdu,'Segoe UI Variable Text','Segoe UI',sans-serif;font-size:15px;line-height:2}
+[dir=rtl] :is(h1,h2,h3){font-family:inherit;letter-spacing:0;line-height:1.95}
+[dir=rtl] h1{font-size:26px}
+[dir=rtl] #pWelcome{padding-bottom:12px}
+[dir=rtl] #pWelcome h1{font-size:clamp(23px,4cqw,30px)}
+[dir=rtl] .logo{letter-spacing:0;font-size:19px}
+[dir=rtl] button{line-height:1.9;letter-spacing:0}
+[dir=rtl] :is(.btn,.outline,.plain,.newRecord,.pickTool,#pMode,.top nav button,.top .right button){padding-block:1px 5px}
+[dir=rtl] #pMic{padding-bottom:6px;font-size:17px}
+[dir=rtl] :is(small,.facts,.sub,.quiet,.meta,.foot,.pUnder,.pMeta .pLink,.pPrefs p,.outcome,.tag,.mdPrivacy,.mdHelp,.mdNote,.mdCapacity,.mdState,.mdSelected,.pBy,.pReviewTitle,.shortcutLine,.timeBtn,.pcAdd,.ord,.pcDesc span,#modelsView .link,#model-files,#recap){font-size:14px}
+[dir=rtl] :is(select,input){line-height:1.8}
+[dir=rtl] select{padding-block:3px 7px;min-height:44px}
+[dir=rtl] #ask:placeholder-shown{direction:rtl;text-align:right}
+[dir=rtl] :is(input[type=password],input[type=url],#apiKey,#modelUrl,#model-url,.takeGrid){direction:ltr}
+[dir=rtl] :is(kbd,#elapsed){direction:ltr;unicode-bidi:isolate}
+[dir=rtl] .trackRow button{padding-block:0 3px}
+@media(max-width:560px){[dir=rtl] h1{font-size:22px}[dir=rtl] .top nav button{font-size:14px}}
+
+/* A Latin name or a size keeps its own order but lines up with the Urdu around it. */
+[dir=rtl] :is(.pFile b,.fmRow span,.fmRow b,.pcDesc p,.pickTool,.fmNew,#pReview h3,#pReview p,.mdResults dd,.mdName h2,.summary strong,.step strong,#modal h3){text-align:right}
+:is(.facts span,.mdResults dd,.mdCapacity span,.mdNote span,.outcome){unicode-bidi:plaintext}
+
+/* Language and voice settings */
+.langPick{display:flex;gap:8px;margin-bottom:18px}
+.appearance,.voiceExtras{display:flex;gap:10px;flex-wrap:wrap}
+.appearance>*{flex:1;min-width:145px}
+.voiceExtras button{flex:1 1 160px}
+.speech.live svg{color:var(--ok)}
+.voiceIntro{margin-bottom:14px}
+.voicePanel{padding:15px 16px;border-radius:12px;background:var(--bg)}
+#voiceText{min-height:92px;max-height:180px;font-size:19px;line-height:1.7;unicode-bidi:plaintext}
+#voiceText:dir(rtl){line-height:2.1}
+.voiceChoices,.listenLine{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.voiceChoices{margin-top:10px}
+.voiceChip{min-height:30px;padding:0 12px;border:1px solid var(--line);border-radius:15px;font-size:13px;color:var(--muted);background:var(--surface)}
+[dir=rtl] .voiceChip{min-height:34px;padding-bottom:4px;font-size:14px}
+.voiceChip:hover:not(:disabled){border-color:var(--edge);color:var(--ink)}
+.voiceChip[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.listenLine{gap:14px;margin-top:16px}
+.listenLine .btn{min-width:108px}
+#speechStatus{flex:1;min-width:150px}
+.voiceSetting{margin-top:6px;padding-bottom:0}
+
+/* Voice recordings */
+.takes{display:grid;gap:13px}
+.takeHeader,.takeActions,.takeFooter{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.takeHeader span{color:var(--muted)}
+.takes progress{width:100%;height:8px;appearance:none;border:0;background:none}
+.takes progress::-webkit-progress-bar{background:var(--line);border-radius:4px}
+.takes progress::-webkit-progress-value{background:var(--ok);border-radius:4px}
+#takePrompt{padding:16px 14px;border-radius:12px;text-align:center;font:600 22px/1.6 'Segoe UI Variable Text','Segoe UI',sans-serif;color:var(--ink);background:var(--soft)}
+#takePrompt:dir(rtl){font-family:LocalUrdu,'Segoe UI',sans-serif;line-height:2.15}
+#takeStatus{min-height:24px;text-align:center;color:var(--muted)}
+#takeStatus:empty{min-height:0;margin-top:-13px}
+#takeStatus button{margin-inline:4px;min-height:32px}
+#takeStatus button:not(.outline){color:var(--muted)}
+[data-sample=hold]{touch-action:none;user-select:none;min-height:46px;padding-inline:24px;border-radius:23px;color:var(--voice-ink);background:var(--voice)}
+[data-sample=hold]:hover:not(:disabled){background:var(--voice-over)}
+[data-sample=hold].armed,[data-sample=hold].armed:hover{color:#fff;background:var(--fill)}
+[data-sample=hold].capturing,[data-sample=hold].capturing:hover{color:#fff;background:var(--danger-fill)}
+[data-sample=play].btn{min-width:112px}
+.takes [data-sample=play].playing,.takes [data-sample=play].playing:hover{color:#fff;background:var(--danger-fill);border-color:var(--danger-fill)}
+.takeFooter button{min-height:34px}
+.takeGrid{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;direction:ltr}
+.takeGrid button{height:30px;padding:0;border:1px solid var(--line);border-radius:6px;font:500 12.5px 'Segoe UI',sans-serif;color:var(--muted)}
+.takeGrid button:hover{border-color:var(--edge)}
+.takeGrid button.taken{color:#fff;border-color:transparent;background:#0f6b5f}
+.takeGrid button[aria-current=true]{outline:2px solid var(--accent);outline-offset:1px;color:var(--ink);font-weight:700}
+.takeGrid button.taken[aria-current=true]{color:#fff}
+@media(max-width:480px){.takeGrid{grid-template-columns:repeat(8,1fr)}.takeActions button{flex:1;padding-inline:8px}.takeFooter button{flex:1 1 130px}}

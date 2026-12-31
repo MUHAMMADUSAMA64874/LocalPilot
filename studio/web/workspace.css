@@ -1,0 +1,99 @@
+/* The window: a quiet side pane on a wide screen, a compact bar on a narrow one. */
+body{--above:20px}
+header{background:var(--pane)}
+.top button:not(.logo,.newRecord){min-height:38px;border-radius:8px;color:var(--muted);font-weight:500;white-space:nowrap}
+.top button:not(.logo,.newRecord):hover{color:var(--ink);background:color-mix(in srgb,var(--surface) 55%,transparent)}
+.top nav button[aria-current=page],.top nav button[aria-current=page]:hover{color:var(--ink);font-weight:600;background:var(--surface);box-shadow:0 1px 2px #1a254014}
+.top nav button[aria-current=page] svg{color:var(--accent)}
+.logo{min-height:30px;font-size:18px;font-weight:650;letter-spacing:-.02em;gap:9px;color:var(--ink)}
+.logo path:first-child{fill:var(--accent)}
+.logo path:last-child{fill:var(--voice)}
+.newRecord{white-space:nowrap;min-height:38px;padding:0 13px;border-radius:8px;border:1px solid color-mix(in srgb,var(--edge) 60%,transparent);color:var(--ink);background:none}
+.newRecord:hover:not(:disabled){background:var(--surface)}
+.newRecord svg{color:var(--danger)}
+#mini[aria-pressed=true]{color:var(--accent);background:var(--surface)}
+main{width:min(90%,820px);margin:0 auto;padding:34px 0 40px}
+
+@media(min-width:900px){
+ header{position:fixed;inset-block:0;inset-inline-start:0;width:var(--side);z-index:5}
+ body{padding-inline-start:var(--side)}
+ .top{display:flex;flex-direction:column;height:100%;padding:22px 12px 14px;overflow-y:auto}
+ .logo{justify-content:flex-start;margin:0 10px 22px}
+ .top nav,.top .right{display:flex;flex-direction:column;gap:2px}
+ .top nav{order:1}
+ .top nav button[aria-current=page]{position:relative}
+ .top nav button[aria-current=page]::before{content:"";position:absolute;inset-inline-start:0;width:3px;height:18px;border-radius:3px;background:var(--accent)}
+ .newRecord{order:2;margin-top:14px;justify-content:flex-start}
+ .top .right{order:3;margin-top:auto;padding-top:14px}
+ .top button:not(.logo,.newRecord){width:100%;justify-content:flex-start;gap:12px;padding:0 13px}
+ .newRecord{gap:12px}
+ main{padding-top:clamp(30px,6vh,60px)}
+ body:has(#pWelcome:not([hidden])) main{padding-top:clamp(26px,7.5vh,84px)}
+}
+@media(max-width:899px){
+ body{--above:118px}
+ .top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:10px 4% 8px}
+ .top .right{display:flex;gap:2px;margin-inline-start:auto}
+ .top .right button{width:36px;padding:0}
+ .top .right button span{display:none}
+ .top nav{order:5;display:flex;gap:4px;width:100%}
+ .top nav button{flex:1;gap:7px;padding:0 10px}
+ .newRecord{min-height:34px;margin-inline-start:6px;gap:7px;font-size:13px}
+ main{width:92%;padding-top:24px}
+}
+@media(max-width:560px){
+ body{--above:108px}
+ .top{padding:8px 12px 6px}
+ .top nav{gap:2px}
+ .top nav button{padding:0 4px;font-size:13px}
+ .top nav button svg{display:none}
+ .logo{font-size:16px;gap:7px}
+ .logo svg{width:22px;height:22px}
+ main{width:auto;margin-inline:14px;padding:18px 0 26px}
+ h1{font-size:23px}
+}
+@media(max-width:400px){.newRecord{padding-inline:9px;margin-inline-start:2px}.newRecord svg{display:none}.top .right button{width:32px}}
+@media(max-width:480px){.mini:has(.pMain) .top nav,.mini:has(.pMain) .newRecord{display:none}}
+
+/* Recording setup, review and the small recording bar */
+.recModes{display:flex;gap:4px;padding:4px;margin:4px 0 8px;border-radius:10px;background:var(--bg)}
+.recModes button{flex:1;padding:9px 8px;border-radius:7px;color:var(--muted)}
+.recModes button[aria-pressed=true]{background:var(--surface);color:var(--accent);font-weight:600;box-shadow:0 1px 3px #1a254022}
+.picker{display:flex;align-items:center;gap:6px}
+.picker select{flex:1;min-width:0}
+.shortcutLine{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:14px;color:var(--muted);font-size:13px}
+.shortcutLine kbd:nth-of-type(2){margin-inline-start:12px}
+#pcList{margin-top:16px}
+.pcRow{display:flex;align-items:center;gap:12px;padding:11px 14px}
+.pcRow+.pcRow{border-top:1px solid var(--line)}
+.pcRow.inserted{background:color-mix(in srgb,var(--soft) 50%,var(--surface))}
+.pcRow>svg{color:var(--accent)}
+.ord{min-width:18px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.pcDesc{flex:1;min-width:0;overflow-wrap:anywhere}
+.pcDesc b{font-weight:600}
+.pcDesc span{margin-inline-start:10px;font-size:13px;color:var(--muted)}
+.pcDesc p{font-size:13px}
+.timeBtn,.pcAdd{min-height:30px;padding:0 8px;border-radius:6px;font-size:13px;gap:4px;font-variant-numeric:tabular-nums;color:var(--muted)}
+.pcAdd{color:var(--accent)}
+:is(.timeBtn,.pcAdd):hover{background:var(--soft)}
+.pcReview .actions{position:sticky;bottom:0;padding:13px 0;background:var(--bg);border-top:1px solid var(--line)}
+@media(max-width:610px){.pcRow{gap:6px;padding:10px 8px}.pcRow>svg,.pcRow .ord{display:none}.pcDesc span{display:block;margin:0}.pcRow .icon{width:28px}}
+
+body:has(.tracking){padding:0!important;background:#131c31;color:#fff;overflow:hidden}
+body:has(.tracking) :is(header,.toast){display:none}
+body:has(.tracking) main{width:100%;margin:0;padding:12px 15px}
+.trackRow{display:flex;align-items:center;gap:9px}
+.trackRow+.trackRow{margin-top:9px}
+.trackRow strong,#recap{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.trackRow strong{font-weight:600}
+#elapsed{margin-inline-start:auto;font-variant-numeric:tabular-nums;color:#cbd9f6}
+#recap{margin-inline-end:auto;color:#b9c7e2;font-size:13px}
+.trackRow button{min-height:32px;padding:0 11px;font-size:13px;white-space:nowrap}
+.trackRow .outline{color:#e7edff;background:#27344e;border-color:#43537a}
+.trackRow .outline:hover:not(:disabled){color:#fff;background:#3c5179;border-color:#5974a6}
+.pulseLight{width:9px;height:9px;flex:none;background:#ff6879;border-radius:50%;animation:recordLight 1.8s infinite}
+.paused .pulseLight{animation:none;background:var(--voice)}
+@keyframes recordLight{50%{box-shadow:0 0 0 4px #ff859233}}
+@media(max-width:379px){.trackRow button{padding-inline:7px}.trackRow svg{display:none}}
+/* Routines has its own Record button in the page heading. */
+header:has(+main .hero) .newRecord{display:none}
