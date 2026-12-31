@@ -59,7 +59,7 @@ $runtime=@('msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll' | ForEach-Obje
 $runtime+=(Get-ChildItem -Path "$($redist.Parent.FullName)\Microsoft.VC*.OpenMP\vcomp140.dll" | Select-Object -Last 1).FullName
 foreach($folder in 'UrduVoice','runtime\whisper-v1.9.6'){Copy-Item -LiteralPath $runtime -Destination "$out\$folder"}
 
-Copy-Item -Path docs\licenses\*,docs\THIRD_PARTY.md -Destination "$out\licenses"
+Copy-Item -Path LICENSE,docs\licenses\*,docs\THIRD_PARTY.md -Destination "$out\licenses"
 Set-Content -LiteralPath "$out\version.txt" -Value $number -Encoding ASCII
 Compress-Archive -Path "$out\*" -DestinationPath "$root\dist\LocalPilot-windows-x64.zip"
 Get-Item -LiteralPath "$root\dist\LocalPilot-windows-x64.zip" | ForEach-Object {'{0} {1:N0} MB' -f $_.Name,($_.Length/1MB)}

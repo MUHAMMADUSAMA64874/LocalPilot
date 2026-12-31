@@ -51,6 +51,6 @@ Answers can be wrong. The built-in model is small. Check anything about health, 
 
 To publish a new version number, change `Number` in [studio/Profile.cs](studio/Profile.cs).
 
-## Third-party parts
+## License
 
-See [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md) for models, libraries and licences. eSpeak NG, used for the Urdu voice, is under GPL 3. Its source is at [espeak-ng 1.52.0](https://github.com/espeak-ng/espeak-ng/tree/1.52.0) and the program that loads it is in [voice](voice).
+LocalPilot's own code is under the [MIT License](LICENSE). The parts made by others keep their own licences: see [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md) for models, libraries and licences. eSpeak NG, used for the Urdu voice, is under GPL 3. Its source is at [espeak-ng 1.52.0](https://github.com/espeak-ng/espeak-ng/tree/1.52.0) and the program that loads it is in [voice](voice).
