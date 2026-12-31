@@ -44,7 +44,7 @@ Invoke-Tool 'Trial program' {& $csc @base /r:System.Web.Extensions.dll "/out:$ro
 
 # Speech parts.
 Expand-Archive -LiteralPath vendor\urdu-voice.zip -DestinationPath "$out\UrduVoice"
-Get-Part 'https://huggingface.co/RL10x/tiny-voca-indic-30m/resolve/87dac47b8a2c3a3f51cdea0c3fbbd5e7a737a311/tts_indic_30m_q8_0.gguf' '87A9B43251A04E85CD731D8E8C9E91E6C0E6A323CAC409B96A83B614507019A9' "$out\UrduVoice\tts_indic_30m_q8_0.gguf"
+Get-Part 'https://huggingface.co/RL10x/tiny-voca-indic-30m/resolve/87dac47b8a2c3a3f51cdea0c3fbbd5e7a737a311/models/tts_indic_30m_q8_0.gguf' '87A9B43251A04E85CD731D8E8C9E91E6C0E6A323CAC409B96A83B614507019A9' "$out\UrduVoice\tts_indic_30m_q8_0.gguf"
 Copy-Item -LiteralPath vendor\whisper-cli.exe -Destination "$out\runtime\whisper-v1.9.6"
 Copy-Item -LiteralPath vendor\silero_vad.onnx -Destination "$out\models\silero-vad-6.3"
 Get-Part 'https://files.pythonhosted.org/packages/17/1c/c257f40d17c228c627961f7d65fbb2aa4397c7393cb6779b99eeb32f9947/sherpa_onnx_core-2.0.4-py3-none-win_amd64.whl' 'C4AE7A06BEDC35B52F1278C2DBDDD5D33758AE0573A11357BCF87577C8502574' "$tmp\sherpa.zip"

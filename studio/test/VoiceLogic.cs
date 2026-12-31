@@ -124,7 +124,9 @@ internal static class VoiceLogic {
             turns=t;t.Begin("ur","both",true,false).Wait();
             Feed(1,24);Feed(0,58);Feed(3,1);
             Check(SpinWait.SpinUntil(()=>offers==1,1000),"received a full recognizer proposal");
-            Thread.Sleep(60);Feed(0,51);Feed(4,1);
+            // Real packets arrive every 10 ms. A slow PC needs that time to settle the proposal.
+            for(int i=0;i<51;i++){Feed(0,1);Thread.Sleep(10);}
+            Feed(4,1);
             Check(CoreClient.PacketHeld.WaitOne(1000),"at the final guard packet");
             Check(captions==1&&caption=="urdu"&&first!=null&&first()&&final==0&&interrupts==0,"one tentative caption during silence, no action");
             Feed(2,1);CoreClient.ReleasePacket.Set();
