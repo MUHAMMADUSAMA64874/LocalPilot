@@ -13,6 +13,7 @@ mod screen;
 mod steps;
 use screen::{Desk, Screen};
 use steps::Step;
+use windows::Win32::Foundation::HWND;
 
 const TURNS: usize = 24;
 pub const PROMPTS: [&str; 3] = [steps::PLAN, steps::PLACE, steps::SYSTEM];
@@ -67,8 +68,10 @@ fn act(desk: &Desk, screen: &Screen, step: &Step) -> Result<(), String> {
 }
 
 // Waits until the window has changed and stands still. An app needs longer to start.
-fn settle(desk: &Desk, task: &str, before: &Screen, starting: bool, stop: &Stop) -> Result<Screen, String> {
+// It may also start behind the window in use. Then it is brought forward.
+fn settle(desk: &Desk, task: &str, before: &Screen, started: Option<(&str, &[(HWND, String)])>, stop: &Stop) -> Result<Screen, String> {
     let begun = Instant::now();
+    let starting = started.is_some();
     let most = Duration::from_millis(if starting { 9000 } else { 900 });
     let old = before.text();
     thread::sleep(Duration::from_millis(90));
@@ -80,6 +83,10 @@ fn settle(desk: &Desk, task: &str, before: &Screen, starting: bool, stop: &Stop)
             || (!starting || begun.elapsed() > Duration::from_millis(700)) && (last.title != before.title || last.text() != old);
         if begun.elapsed() > if changed { most + Duration::from_millis(1200) } else { most } {
             return Ok(last);
+        }
+        if let Some((name, open)) = started.filter(|_| !changed && begun.elapsed() > Duration::from_millis(700)) {
+            // A second window of the same app gets time to show up first.
+            screen::arrive(open, if begun.elapsed() > Duration::from_secs(4) { name } else { "" });
         }
         thread::sleep(Duration::from_millis(if changed { 110 } else { 160 }));
         let next = desk.read(task)?;
@@ -139,7 +146,7 @@ impl Providers {
     }
 
     // The next step for what is on screen. The model is asked only when the controls leave a choice.
-    fn choose(&self, task: &str, screen: &Screen, history: &[String], banned: Option<usize>, stop: &Stop) -> Result<(String, Step), String> {
+    fn choose(&self, task: &str, screen: &Screen, history: &[String], banned: &[usize], stop: &Stop) -> Result<(String, Step), String> {
         let private = steps::closed(&screen.app, &screen.title).is_some();
         if let Some(step) = steps::obvious(task, history, &screen.title, &screen.controls).filter(|_| !private) {
             return Ok((String::new(), step));
@@ -185,14 +192,20 @@ impl Providers {
                 first = steps::placed(&reply, task, &screen.app, &screen.title);
             }
         }
-        let (mut banned, mut stuck) = (None, 0);
+        // What was pressed on which screen. The same screen again means it did not help.
+        let mut tried: Vec<(String, usize)> = Vec::new();
+        let (mut undo, mut stuck) = (None, 0);
         for _ in 0..TURNS {
             stop.check()?;
             let agreed = approved.take();
             let begun = Instant::now();
             let (why, mut step) = match agreed.clone().or_else(|| first.take()) {
                 Some(step) => (String::new(), step),
-                None => self.choose(task, &screen, &history, banned, stop)?,
+                None => {
+                    let seen = screen.text();
+                    let banned: Vec<usize> = tried.iter().filter(|(text, _)| *text == seen).map(|(_, id)| *id).chain(undo).collect();
+                    self.choose(task, &screen, &history, &banned, stop)?
+                }
             };
             thought += begun.elapsed().as_millis() as u64;
             let control = step.target().and_then(|id| screen.control(id)).cloned();
@@ -224,11 +237,17 @@ impl Providers {
                 _ => send("step", json!({"n":history.len()+1,"text":said,"why":why})),
             }
             own.store(matches!(&step, Step::Key(key) if key == "esc"), Ordering::Release);
+            let open = screen::open_windows();
             let result = act(&desk, &screen, &step);
             stop.check()?;
             let begun = Instant::now();
-            let starting = matches!(step, Step::Open(_) | Step::Web(_) | Step::Video(_) | Step::Settings(_)) && result.is_ok();
-            let next = settle(&desk, task, &screen, starting, stop)?;
+            let started = match &step {
+                Step::Open(name) => Some(name.as_str()),
+                Step::Settings(_) => Some("Settings"),
+                Step::Web(_) | Step::Video(_) => Some(""),
+                _ => None,
+            };
+            let next = settle(&desk, task, &screen, started.filter(|_| result.is_ok()).map(|name| (name, &open[..])), stop)?;
             looked += begun.elapsed().as_millis() as u64;
             screen::escape();
             own.store(false, Ordering::Release);
@@ -242,14 +261,11 @@ impl Providers {
             if stuck == 3 {
                 return Ok(json!({"state":"stuck","text":history.last(),"history":history}));
             }
+            tried.extend(step.target().map(|id| (screen.text(), id)));
             // The model sometimes presses a switch twice and undoes its own work.
-            banned = if same {
-                step.target()
-            } else {
-                control
-                    .filter(|c| matches!(c.role, "switch" | "checkbox" | "option"))
-                    .and_then(|c| next.controls.iter().find(|n| n.role == c.role && n.name == c.name).map(|n| n.id))
-            };
+            undo = control
+                .filter(|c| matches!(c.role, "switch" | "checkbox" | "option"))
+                .and_then(|c| next.controls.iter().find(|n| n.role == c.role && n.name == c.name).map(|n| n.id));
             screen = next;
         }
         Ok(json!({"state":"stuck","text":"This task needs more steps than I take at once.","history":history}))
