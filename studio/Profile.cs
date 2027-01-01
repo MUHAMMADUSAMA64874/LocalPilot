@@ -38,7 +38,7 @@ internal static class Profile {
         try{return Marshal.PtrToStringUni(p);}finally{Marshal.FreeCoTaskMem(p);}
     }
     // The one place that names the release. The scripts and other sources read it.
-    internal const string Number="0.9.5";
+    internal const string Number="0.9.6";
     internal const string Version="v"+Number;
     // The 40 prompts are identical. Keep one encrypted session for all patches.
     // Other settings and test fixtures remain version-specific.

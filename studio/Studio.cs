@@ -64,6 +64,7 @@ internal sealed partial class Studio : Window {
             info=new {generation=chatGeneration,text=info};
         }
         if(name=="document"){Dispatcher.InvokeAsync(()=>Event("documentProgress",info));return;}
+        if(name=="step"){Dispatcher.InvokeAsync(()=>{if(!cancelled&&!closing)Event("taskStep",info);});return;}
         if(name!="token"&&name!="progress")return;
         Dispatcher.InvokeAsync(()=>{if(!cancelled&&!closing)Event(name=="token"?"coreToken":"modelProgress",info);});
     }

@@ -74,6 +74,7 @@ internal sealed partial class Studio {
         }
         mini=value;
     }
+    [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int process);
     [DllImport("user32.dll",SetLastError=true)] static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int cx,int cy,uint flags);
     void Mark(object item){
         var m=(Map)Decode(Json().Serialize(item));
@@ -123,6 +124,21 @@ internal sealed partial class Studio {
             return await speech.TestClipAsync(@"D:\LocalPilot\reports\pilot\speech\"+id+".wav",Field(m,"language"));
         }
 #endif
+        if(op=="pilotPlan")return await Task.Run(()=>core.Query("plan",new Map{{"value",PilotChat.Plain(value,1200)}},()=>cancelled));
+        if(op=="pilotApp"||op=="pilotTask"){
+            bool start=op=="pilotTask"||Flag(m,"approved");
+            if(start&&!Flag(m,"approved"))throw new InvalidOperationException("Review and confirm before continuing.");
+            if(start&&!IsActive)throw new InvalidOperationException("Return to LocalPilot to confirm this action.");
+            var task=new Map{{"value",PilotChat.Plain(value,1200)},{"approved",op=="pilotApp"?(object)start:m.ContainsKey("step")?m["step"]:null}};
+            if(m.ContainsKey("history"))task["history"]=m["history"];
+            // The core brings each app forward. Windows asks the active app to permit that.
+            if(start)AllowSetForegroundWindow(-1);
+            bool ok=false;
+            try{
+                var outcome=await Task.Run(()=>core.Query(op=="pilotApp"?"open":"task",task,()=>cancelled));
+                ok=op=="pilotApp"||Field(outcome,"state")!="stuck";return outcome;
+            }finally{if(start)Log(op=="pilotApp"?"Open on PC":"Task in your apps","Pilot",ok,1);}
+        }
         if(op=="pilotFilePlan"){
             string mode=Field(m,"mode");
             return await Task.Run<object>(()=>files.Preview(id,mode,value));
