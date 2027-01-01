@@ -76,12 +76,15 @@ fn settle(desk: &Desk, task: &str, before: &Screen, started: Option<(&str, &[(HW
     let old = before.text();
     thread::sleep(Duration::from_millis(90));
     let mut last = desk.read(task)?;
+    // A page shows its frame first and fills in later.
+    let calm = Duration::from_millis(if starting { 600 } else { 220 });
+    let mut since = Instant::now();
     loop {
         stop.check()?;
         // The app may already be in front. Its own window then shows the change.
         let changed = last.window != before.window
             || (!starting || begun.elapsed() > Duration::from_millis(700)) && (last.title != before.title || last.text() != old);
-        if begun.elapsed() > if changed { most + Duration::from_millis(1200) } else { most } {
+        if begun.elapsed() > if changed { most + Duration::from_millis(1500) } else { most } {
             return Ok(last);
         }
         if let Some((name, open)) = started.filter(|_| !changed && begun.elapsed() > Duration::from_millis(700)) {
@@ -90,9 +93,11 @@ fn settle(desk: &Desk, task: &str, before: &Screen, started: Option<(&str, &[(HW
         }
         thread::sleep(Duration::from_millis(if changed { 110 } else { 160 }));
         let next = desk.read(task)?;
-        let still = next.window == last.window && next.text() == last.text();
+        if next.window != last.window || next.text() != last.text() {
+            since = Instant::now();
+        }
         last = next;
-        if changed && still && !last.controls.is_empty() {
+        if changed && since.elapsed() > calm && !last.controls.is_empty() {
             return Ok(last);
         }
     }
