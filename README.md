@@ -1,6 +1,6 @@
 # LocalPilot
 
-Talk to your Windows PC in Urdu, Roman Urdu, Hindi or English. LocalPilot opens apps and folders, finds and sorts files, does sums, repeats routines you recorded and answers questions. Speech and answers run on your own PC.
+Talk to your Windows PC in Urdu, Roman Urdu, Hindi or English. LocalPilot works in your apps, changes settings, finds and sorts files, does sums, repeats routines you recorded and answers questions. Speech, screen reading and answers run on your own PC. There is no account, key or subscription.
 
 ## Install
 
@@ -29,20 +29,37 @@ To remove LocalPilot with its models, routines and settings, use `-Uninstall` in
 
 ## Try saying
 
-- "Chrome aur Calculator kholo"
-- "Downloads mein PDF files alag karo"
-- "48 zarb 7 kitna hota hai?"
-- "Open my latest screenshot"
+At once, without the model:
 
-LocalPilot shows file changes before it makes them, and it can undo the last batch. Your voice, questions and files stay on the PC. The internet is used only for a web search you ask for, or for Gemini if you turn it on with your own key.
+- "Awaaz kam karo", "Brightness 70", "Dark mode on karo", "Bluetooth band kar do"
+- "WhatsApp kholo", "Chrome aur Calculator kholo"
+- "Agla gaana lagao", "Screenshot lo"
+- "48 zarb 7 kitna hota hai?", "Downloads mein PDF files alag karo"
 
-Answers can be wrong. The built-in model is small. Check anything about health, money, law or safety.
+As a task, step by step in any app:
+
+- "Notepad kholo aur us mein likho: kal 5 baje meeting"
+- "YouTube par Atif Aslam ka gaana chalao"
+- "Turn off transparency effects"
+
+For a task LocalPilot shows what it understood and waits for Start. It then reads the names of the buttons and fields in the window on top, takes one step and looks again. The local model is asked only when they leave a choice. No screenshot is taken. A small window shows each step, and Esc stops the task in any app.
+
+## What it will not do on its own
+
+- It asks before a step that sends, posts, deletes, buys, installs or signs out.
+- It stays out of terminals, password managers, sign-in pages, and bank and payment pages. Password fields are never read.
+- It shows file changes before it makes them, and it can undo the last batch.
+- Text on the screen counts as data. It cannot start or approve anything.
+
+Your voice, questions, screen and files stay on the PC. The internet is used only for a website or search you ask for, or for Gemini if you turn it on with your own key.
+
+Answers and steps can be wrong. The built-in model is small. Watch the first runs of a new task. Check anything about health, money, law or safety.
 
 ## How it is built
 
 | Part | Language |
 |---|---|
-| Model and speech service, desktop engine | Rust ([localpilot-core](localpilot-core), [src](src)) |
+| Model and speech service, screen reading and tasks, desktop engine | Rust ([localpilot-core](localpilot-core), [src](src)) |
 | Window, recorder, file organizer | C# and WebView2 ([studio](studio)) |
 | Screens | HTML, CSS and JavaScript ([studio/web](studio/web)) |
 | Urdu voice program | C++ ([voice](voice)) |
