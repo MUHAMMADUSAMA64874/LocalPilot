@@ -204,7 +204,7 @@ fn configure(cmd: &mut Command, root: &Path, model: &Path, port: u16, cuda: bool
             "1",
             // Chat and tasks start with different fixed texts. Each is read once, then kept.
             "--cache-ram",
-            "512",
+            "640",
             "--no-cache-idle-slots",
             "-t",
             threads,
