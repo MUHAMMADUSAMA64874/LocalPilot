@@ -15,6 +15,7 @@ use screen::{Desk, Screen};
 use steps::Step;
 
 const TURNS: usize = 24;
+pub const PROMPTS: [&str; 3] = [steps::PLAN, steps::PLACE, steps::SYSTEM];
 
 /// The controls of the top window, as the model sees them.
 pub fn look() -> Result<Value, String> {
@@ -53,7 +54,8 @@ fn act(desk: &Desk, screen: &Screen, step: &Step) -> Result<(), String> {
             Some(why) => Err(why.into()),
             None => start(name, true).map(drop),
         },
-        Step::Web(words) => apps::search(words),
+        Step::Web(words) => apps::search("www.google.com/search?q=", words),
+        Step::Video(words) => apps::search("www.youtube.com/results?search_query=", words),
         Step::Settings(page) => apps::settings(steps::page(page).ok_or("Settings has no such page.")?),
         Step::Click(id) => desk.press(screen, *id),
         Step::Type(id, text) => desk.fill(screen, *id, text, false),
@@ -94,7 +96,7 @@ impl Providers {
         // Checked again for every step. A hot or busy GPU hands over to the processor.
         let session = self.session(&json!({"runtime":"builtin"}), stop)?;
         let body = json!({"model":session.model,"messages":[{"role":"system","content":system},{"role":"user","content":user}],
-            "grammar":grammar,"temperature":0,"max_tokens":220,"seed":1103,"stream":false,"cache_prompt":true,"id_slot":0,
+            "grammar":grammar,"temperature":0,"max_tokens":220,"seed":1103,"stream":false,"cache_prompt":true,
             "chat_template_kwargs":{"enable_thinking":false}});
         let v = session.http.json("/v1/chat/completions", Some(&body), stop)?;
         let answer = &v["choices"][0];
@@ -111,8 +113,8 @@ impl Providers {
             return Err("Use a shorter task.".into());
         }
         let hints = if transliterated(text) { hints(text) } else { String::new() };
-        let (user, grammar) = steps::plan(text, &hints);
-        let reply = self.reply("You sort requests for a PC assistant.", &user, grammar, stop)?;
+        let (system, user, grammar) = steps::plan(text, &hints);
+        let reply = self.reply(system, &user, grammar, stop)?;
         Ok(json!({"task":steps::planned(&reply, text)}))
     }
 
@@ -136,9 +138,12 @@ impl Providers {
         })
     }
 
-    // One line from the model: the next step for what is on screen.
-    fn choose(&self, task: &str, screen: &Screen, history: &[String], banned: Option<usize>, stop: &Stop) -> Result<String, String> {
+    // The next step for what is on screen. The model is asked only when the controls leave a choice.
+    fn choose(&self, task: &str, screen: &Screen, history: &[String], banned: Option<usize>, stop: &Stop) -> Result<(String, Step), String> {
         let private = steps::closed(&screen.app, &screen.title).is_some();
+        if let Some(step) = steps::obvious(task, history, &screen.title, &screen.controls).filter(|_| !private) {
+            return Ok((String::new(), step));
+        }
         let (controls, text) = if private {
             (&[][..], "text \"This window is private. Open another app or ask the user.\"".into())
         } else {
@@ -147,7 +152,12 @@ impl Providers {
         let done: String = history.iter().enumerate().map(|(i, h)| format!("{}. {h}\n", i + 1)).collect();
         let done = if done.is_empty() { "nothing\n" } else { &done };
         let user = format!("Task: {task}\nDone so far:\n{done}Window: {}\nControls:\n{text}", screen.title);
-        self.reply(steps::SYSTEM, &user, &steps::grammar(controls, banned), stop)
+        let reply = self.reply(steps::SYSTEM, &user, &steps::grammar(controls, banned), stop)?;
+        let (why, step) = steps::parse(&reply).ok_or("The model gave no clear step. Say the task in other words.")?;
+        if matches!(step, Step::Done(_)) && !steps::proven(task, history) {
+            return Err("I found no switch with that name.".into());
+        }
+        Ok((why, step))
     }
 
     fn steps(&self, r: &Value, stop: &Stop, send: &impl Fn(&str, Value), own: &AtomicBool) -> Result<Value, String> {
@@ -166,27 +176,25 @@ impl Providers {
                 let name = screen::close(&name)?;
                 return Ok(json!({"state":"done","text":format!("Asked {name} to close."),"history":[format!("close {name}")]}));
             }
-            let begun = Instant::now();
-            let (system, user, grammar) = steps::place(task, &screen.title);
-            let reply = self.reply(system, &user, &grammar, stop)?;
-            thought += begun.elapsed().as_millis() as u64;
-            first = steps::placed(&reply, task, &screen.app, &screen.title).map(|_| format!("Why: Start here\nDo: {}", reply.trim()));
+            first = steps::start(task);
+            if first.is_none() {
+                let begun = Instant::now();
+                let (system, user, grammar) = steps::place(task, &screen.title);
+                let reply = self.reply(system, &user, &grammar, stop)?;
+                thought += begun.elapsed().as_millis() as u64;
+                first = steps::placed(&reply, task, &screen.app, &screen.title);
+            }
         }
         let (mut banned, mut stuck) = (None, 0);
         for _ in 0..TURNS {
             stop.check()?;
             let agreed = approved.take();
             let begun = Instant::now();
-            let line = match (&agreed, first.take()) {
-                (Some(_), _) => String::new(),
-                (None, Some(line)) => line,
-                (None, None) => self.choose(task, &screen, &history, banned, stop)?,
+            let (why, mut step) = match agreed.clone().or_else(|| first.take()) {
+                Some(step) => (String::new(), step),
+                None => self.choose(task, &screen, &history, banned, stop)?,
             };
             thought += begun.elapsed().as_millis() as u64;
-            let (why, mut step) = match &agreed {
-                Some(step) => (String::new(), step.clone()),
-                None => steps::parse(&line).ok_or("The model gave no clear step. Say the task in other words.")?,
-            };
             let control = step.target().and_then(|id| screen.control(id)).cloned();
             let name = control.as_ref().map_or("", |c| c.name.as_str());
             // A search box or an address does nothing until Enter.
@@ -205,7 +213,7 @@ impl Providers {
                 let role = control.as_ref().map_or("field", |c| c.role);
                 if steps::risky(&step, role, &field, &screen.app, task) {
                     return Ok(json!({"state":"confirm","text":step.ask(&field),"window":screen.title,"history":history,
-                        "approved":{"line":line,"name":name,"role":role}}));
+                        "approved":{"line":step.line(),"name":name,"role":role}}));
                 }
             }
             let said = step.say(name);
@@ -219,7 +227,7 @@ impl Providers {
             let result = act(&desk, &screen, &step);
             stop.check()?;
             let begun = Instant::now();
-            let starting = matches!(step, Step::Open(_) | Step::Web(_) | Step::Settings(_)) && result.is_ok();
+            let starting = matches!(step, Step::Open(_) | Step::Web(_) | Step::Video(_) | Step::Settings(_)) && result.is_ok();
             let next = settle(&desk, task, &screen, starting, stop)?;
             looked += begun.elapsed().as_millis() as u64;
             screen::escape();
@@ -253,7 +261,7 @@ impl Providers {
         if asked.is_null() {
             return Ok(None);
         }
-        let (_, step) = steps::parse(field(asked, "line")).ok_or("This approval has expired.")?;
+        let step = steps::step(field(asked, "line")).ok_or("This approval has expired.")?;
         if steps::closed(&screen.app, &screen.title).is_some() {
             return Err("The window changed, so nothing was done.".into());
         }
