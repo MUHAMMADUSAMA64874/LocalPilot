@@ -429,7 +429,7 @@ function parsePilotRoute(raw,session,selection){
 // Words that ask for something to be done on the PC. The local model then decides whether
 // the request is a task or only talk, so a doubtful sentence costs half a second, never an action.
 const taskStart=/^(?:please |can you |could you )?(?:play|press|type|go to|visit|browse|turn (?:on|off|up|down)|switch (?:on|off|to)|enable|disable|mute|unmute|increase|decrease|raise|lower|close|minimi[sz]e|maximi[sz]e|search|send|message|call|connect|download) /;
-const taskEnd=/(?:^| )(?:khol(?:o| do| dein)|chala(?:o| do| dein)|baja(?:o| do| dein)|laga(?:o| do| dein)|daba(?:o| do| dein)|bhej(?:o| do| dein)|barha(?:o| do| dein)|(?:band|on|off|click|type|search|play|send|kam|tez|mute|set|download|connect|message|call) kar(?:o| do| dein)|(?:mein|me|par|pe) .*likh(?:o| do| dein)|کھول(?:و| دو|یں| دیں)|چلا(?:ؤ| دو|ئیں| دیں)|بجا(?:ؤ| دو|ئیں)|لگا(?:ؤ| دو|ئیں| دیں)|دبا(?:ؤ| دو|ئیں)|بھیج(?:و| دو|یں| دیں)|بڑھا(?:ؤ| دو|ئیں| دیں)|(?:بند|آن|آف|کلک|ٹائپ|سرچ|پلے|سینڈ|کم|تیز|میوٹ|سیٹ|کنیکٹ|میسج|کال) کر(?:و| دو|یں| دیں)|(?:میں|پر) .*لکھ(?:و| دو|یں| دیں)|खोल(?:ो| दो|ें| दें)|चला(?:ओ| दो|एं| दें)|बजा(?:ओ| दो|एं)|लगा(?:ओ| दो|एं| दें)|दबा(?:ओ| दो|एं)|भेज(?:ो| दो|ें| दें)|बढ़ा(?:ओ| दो|एं| दें)|(?:बंद|ऑन|ऑफ|क्लिक|टाइप|सर्च|प्ले|कम|तेज|म्यूट|सेट|कनेक्ट|मैसेज|कॉल) कर(?:ो| दो|ें| दें)|(?:में|पर) .*लिख(?:ो| दो|ें| दें))$/u;
+const taskEnd=/(?:^| )(?:khol(?:o| do| dein)|chala(?:o| do| dein)|baja(?:o| do| dein)|laga(?:o| do| dein)|daba(?:o| do| dein)|bhej(?:o| do| dein)|barha(?:o| do| dein)|(?:band|on|off|click|type|search|play|send|kam|tez|mute|set|download|connect|message|call) kar(?:o| do| dein)|(?:mein|me|par|pe) .*likh(?:o| do| dein)|کھول(?:و| دو|یں| دیں)|چلا(?:ؤ| دو|ئیں| دیں)|بجا(?:ؤ| دو|ئیں)|لگا(?:ؤ| دو|ئیں| دیں)|دبا(?:ؤ| دو|ئیں)|بھیج(?:و| دو|یں| دیں)|بڑھا(?:ؤ| دو|ئیں| دیں)|(?:بند|آن|آف|کلک|ٹائپ|سرچ|پلے|سینڈ|کم|تیز|میوٹ|سیٹ|کنیکٹ|میسج|کال) کر(?:و| دو|یں| دیں)|(?:میں|پر) .*لکھ(?:و| دو|یں| دیں)|खोल(?:ो| दो|ें| दें)|चला(?:ओ| दो|एं| दें)|बजा(?:ओ| दो|एं)|लगा(?:ओ| दो|एं| दें)|दबा(?:ओ| दो|एं)|भेज(?:ो| दो|ें| दें)|बढा(?:ओ| दो|एं| दें)|(?:बंद|ऑन|ऑफ|क्लिक|टाइप|सर्च|प्ले|कम|तेज|म्यूट|सेट|कनेक्ट|मैसेज|कॉल) कर(?:ो| दो|ें| दें)|(?:में|पर) .*लिख(?:ो| दो|ें| दें))$/u;
 const taskNot=/(?:^| )(?:don.?t|do not|never|mat|nahi[n]?|na|kya|kyun|kaise|kab|kahan|what|why|how|when|where|who|مت|نہیں|نہ|کیا|کیوں|کیسے|کب|کہاں|मत|नहीं|न|क्या|क्यों|कैसे|कब|कहां)(?: |$)/u;
 function taskRoute(text,route){
  const s=pNorm(text);
@@ -441,3 +441,38 @@ function appName(text){
  const s=pNorm(text),m=s.match(/^(?:please )?(?:open|launch|start)(?: the| my)? (.+)$/)||s.match(/^(.+?)(?: ko| کو| को)? (?:khol(?:o| do| dein)|کھول(?:و| دو|یں| دیں)|खोल(?:ो| दो|ें| दें))$/u);
  return m&&m[1].split(' ').length<=4&&!/[.\\/:]|(?:^| )(?:and|then|in|on|with|aur|phir|mein|par|اور|پھر|میں|پر|और|फिर|में|पर)(?: |$)/u.test(m[1])?m[1]:''
 }
+// Device commands that Windows does at once. The forms are those that pNorm leaves.
+const quickRoute=(()=>{
+ const up='up|barha(?:o|ein| do)|(?:tez|zyada) kar(?:o|ein| do)|بڑھا(?:ؤ|ئیں| دو)|(?:تیز|زیادہ) کر(?:و|یں| دو)|बढा(?:ओ|एं| दो)|(?:तेज|ज्यादा) कर(?:ो|ें| दो)',
+  down='down|ghata(?:o| do)|(?:kam|dheemi|halki) kar(?:o|ein| do)|گھٹا(?:ؤ| دو)|(?:کم|دھیمی|ہلکی) کر(?:و|یں| دو)|घटा(?:ओ| दो)|(?:कम|धीमी) कर(?:ो|ें| दो)',
+  on='on|laga(?:o| do)|(?:on|chalu) kar(?:o|ein| do)|لگا(?:ؤ| دو)|(?:آن|چالو) کر(?:و|یں| دو)|लगा(?:ओ| दो)|(?:ऑन|चालू) कर(?:ो|ें| दो)',
+  off='off|hata(?:o| do)|(?:off|band) kar(?:o|ein| do)|ہٹا(?:ؤ| دو)|(?:آف|بند) کر(?:و|یں| دو)|हटा(?:ओ| दो)|(?:ऑफ|बंद) कर(?:ो|ें| दो)',
+  ko='(?: ko| کو| को)? ',set='(?: (?:par )?kar(?:o| do)| (?:پر )?کر(?:و| دو)| (?:पर )?कर(?:ो| दो))?',
+  sound='(?:the )?(?:volume|sound|awaa?z|آواز|والیوم|ساؤنڈ|आवाज|वॉल्यूम)',
+  light='(?:the )?(?:(?:screen )?brightness|(?:screen ki )?roshni|برائٹنس|(?:ا?سکرین کی )?روشنی|ब्राइटनेस|(?:स्क्रीन की )?रोशनी)',
+  song='(?:the )?(?:song|music|track|video|gaana|gana|گانا|ویڈیو|गाना|वीडियो)';
+ const rules=[];
+ const rule=(id,value,...forms)=>rules.push([id,value,RegExp('^(?:please )?(?:'+forms.join('|')+')$','u')]);
+ for(const [id,name] of [['volume',sound],['brightness',light]]){
+  rule(id,'up',name+ko+'(?:'+up+')','(?:turn up|raise|increase) '+name,'turn '+name+' up');
+  rule(id,'down',name+ko+'(?:'+down+')','(?:turn down|lower|reduce|decrease) '+name,'turn '+name+' down');
+  rule(id,'','(?:set )?'+name+'(?: to| at| ko| کو| को)? (\\d{1,3})(?: ?%| percent| feesad| فیصد| प्रतिशत)?'+set)
+ }
+ for(const [id,name] of [['dark','(?:dark (?:mode|theme)|ڈارک موڈ|डार्क मोड)'],['wifi','(?:the )?(?:wi-?fi|وائی فائی|वाई-?फाई|वाई फाई)'],['bluetooth','(?:the )?(?:blue ?tooth|بلی?وٹوتھ|ब्लूटूथ)']]){
+  rule(id,'on',name+ko+'(?:'+on+')','(?:turn|switch) on '+name,'(?:turn|switch) '+name+' on','enable '+name);
+  rule(id,'off',name+ko+'(?:'+off+')','(?:turn|switch) off '+name,'(?:turn|switch) '+name+' off','disable '+name)
+ }
+ rule('dark','off','(?:turn|switch) on light mode','light (?:mode|theme)'+ko+'(?:'+on+')','لائٹ موڈ'+ko+'(?:'+on+')');
+ rule('mute','on','mute(?: '+sound+')?','(?:mute|میوٹ|म्यूट) kar(?:o| do)','(?:میوٹ) کر(?:و| دو)','(?:म्यूट) कर(?:ो| दो)',sound+ko+'(?:'+off+')','turn off '+sound);
+ rule('mute','off','unmute(?: '+sound+')?',sound+ko+'(?:'+on+')','turn on '+sound);
+ rule('media','play','(?:play|pause|resume|stop) '+song,'pause|resume',song+'(?: ko| کو| को)? (?:rok(?:o| do)|روک(?:و| دو)|रोक(?:ो| दो))');
+ rule('media','next','next(?: '+song+')?','(?:play )?(?:the )?next '+song,'agl(?:a|i) '+song+'(?: .{2,9})?','اگل(?:ا|ی) '+song+'(?: .{2,9})?','अगल(?:ा|ी) '+song+'(?: .{2,9})?');
+ rule('media','previous','previous(?: '+song+')?','(?:play )?(?:the )?previous '+song,'pichl(?:a|i) '+song+'(?: .{2,9})?','پچھل(?:ا|ی) '+song+'(?: .{2,9})?','पिछल(?:ा|ी) '+song+'(?: .{2,9})?');
+ rule('desktop','','show (?:me )?(?:the )?desktop','minimi[sz]e (?:all|everything)(?: windows)?','sab(?: windows)? minimi[sz]e kar(?:o| do)');
+ rule('screenshot','','(?:take (?:a )?)?screenshot','screen ?shot l(?:o|e lo|e do)','ا?سکرین شاٹ ل(?:و|ے لو)','स्क्रीनशॉट ल(?:ो|े लो)');
+ return text=>{
+  const s=pNorm(text);
+  for(const [id,value,form] of rules){const m=form.exec(s);if(m)return {kind:'quick',id,value:value||m[1]||'on',text}}
+  return null
+ }
+})();

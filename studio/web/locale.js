@@ -28,6 +28,7 @@ window.displayUI=(()=>{
   [/^“Run (.+)”$/,'“$1 chalao”','”$1 چلاؤ“'],[/^Run ([^.]+)$/,'$1 chalayein','$1 چلائیں'],[/^Fill ([^.]+)$/,'$1 mein likhein','$1 میں لکھیں'],[/^Search (Google|YouTube)$/,'$1 par dhoondein','$1 پر تلاش کریں'],
   [/^Thinking with (.+)…$/,'$1 soch raha hai…','$1 سوچ رہا ہے…'],[/^Reading section (.+)$/,'Hissa $1 parh raha hoon','حصہ $1 پڑھ رہا ہوں'],[/^Writing section (.+)$/,'Hissa $1 likh raha hoon','حصہ $1 لکھ رہا ہوں'],
   [/^I could not finish this task\. Last step: (.+)$/,'Yeh kaam poora nahi ho saka. Aakhri qadam: $1','یہ کام پورا نہیں ہو سکا۔ آخری قدم: $1'],
+  [/^Volume is (\d+)%\.$/,'Awaaz $1% hai.','آواز $1% ہے۔'],[/^Brightness is (\d+)%\.$/,'Roshni $1% hai.','روشنی $1% ہے۔'],
   [/^about (\d+)s left$/,'taqreeban $1 second baqi','تقریباً $1 سیکنڈ باقی'],[/^Expires in (\d+)s$/,'$1 second baqi','$1 سیکنڈ باقی'],[/^Running step (\d+)…$/,'Qadam $1 chal raha hai…','قدم $1 جاری ہے…'],
   [/^Type (a title|this line) in a fresh Notepad window\.$/,'Notepad ki nayi window mein $1 likhein.','نوٹ پیڈ کی نئی ونڈو میں $1 لکھیں۔'],[/^Save a new (text|Markdown) file in the LocalPilot folder\.$/,'LocalPilot ke folder mein nayi $1 file save karein.','لوکل پائلٹ کے فولڈر میں نئی $1 فائل محفوظ کریں۔'],
   [/^Played (.+) s$/,'$1 second suna diya','$1 سیکنڈ سنا دیا'],[/^Copied (\d+) items\. Restart LocalPilot to load them\.$/,'$1 cheezein copy ho gayin. LocalPilot dobara kholein.','$1 چیزیں نقل ہو گئیں۔ لوکل پائلٹ دوبارہ کھولیں۔'],

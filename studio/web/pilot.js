@@ -469,6 +469,13 @@ async function routePilot(r,spoken=false,demo=false){
    break}
  case 'batch':reviewPlan({...r,title:'Open in order',caption:r.ids.map((i,n)=>(n+1)+'. '+launchNames[i]).join('\n'),action:'Open all'});break;
  case 'error':answer(r.message,{appMenu:true,speak:'یہ کام واضح نہیں ہے۔ براہ کرم دوبارہ کوشش کریں۔'},spoken);break;
+ case 'quick':{
+   const o=await workWith('Working on this PC…',()=>rpc('pilotQuick',{id:r.id,value:r.value}).catch(e=>({problem:e.message})));
+   if(!o)break;
+   // Without a direct switch on this PC, the same thing is done in Settings.
+   if(o.result.problem&&['wifi','bluetooth','brightness'].includes(r.id))return routePilot({kind:'task',value:r.text},spoken);
+   if(o.result.problem)throw Error(o.result.problem);
+   answer(o.result.text,{speak:speechDone},spoken);break}
  case 'task':{
    // A reply to the question that stopped the last task.
    if(r.asked)return runTask({kind:'task',...r.asked,task:r.asked.task+' ('+r.value+')'});
@@ -533,8 +540,8 @@ async function sendPilot(spoken=false,demo=false){
    r={kind:'chat',value:text+'\n\n'+doc.source,documentTask:true,documentId:doc.id}
  }else{
    const long=documentInput(text);
-   r=pilot.asked&&!remote&&!demo?{kind:'task',value:text,asked:pilot.asked}:remote||long?{kind:'chat',value:text}:localFilesIntent(text)||pilotRoute(text,state,pilot.selection);
-   if(spoken&&!remote&&!demo&&!long&&!r.asked&&typeof voiceDesk!=='undefined')r=voiceDesk.resolve(text,r);
+   r=pilot.asked&&!remote&&!demo?{kind:'task',value:text,asked:pilot.asked}:remote||long?{kind:'chat',value:text}:!demo&&quickRoute(text)||localFilesIntent(text)||pilotRoute(text,state,pilot.selection);
+   if(spoken&&!remote&&!demo&&!long&&!r.asked&&r.kind!=='quick'&&typeof voiceDesk!=='undefined')r=voiceDesk.resolve(text,r);
    if(!remote&&!demo&&!long)r=taskRoute(text,r);
    if(!remote&&r.kind==='chat'&&long)r.documentId=Symbol();
    pilot.asked=null
