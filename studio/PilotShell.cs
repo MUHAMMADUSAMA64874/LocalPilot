@@ -22,6 +22,7 @@ internal sealed partial class Studio {
     PilotWindow selected;
     SpeechInput speech;
     PilotChat chat;
+    CoreClient hands;
     Window highlight;
     Rect normalArea;
 
@@ -37,6 +38,8 @@ internal sealed partial class Studio {
         speech=new SpeechInput(project);
         chat=new PilotChat(project,data);
         core=new CoreClient(Root,ModelEvent);
+        // Volume, apps and other quick work never wait for the model.
+        hands=new CoreClient(Root,null,true);
         inference=Classify;
         lp_set_inference(inference);
         InitVoice();
@@ -55,7 +58,7 @@ internal sealed partial class Studio {
         if(hasTalkKey)UnregisterHotKey(handle,TalkKey);
         CancelMic();turns.Dispose();bar.Close();
         if(highlight!=null)highlight.Close();
-        lp_set_inference(null);core.Dispose();speech.Dispose();chat.Dispose();selected.Clear();tools.Forget();
+        lp_set_inference(null);core.Dispose();hands.Dispose();speech.Dispose();chat.Dispose();selected.Clear();tools.Forget();
     }
     void Float(bool value){
         if(value==mini)return;
@@ -125,6 +128,11 @@ internal sealed partial class Studio {
         }
 #endif
         if(op=="pilotPlan")return await Task.Run(()=>core.Query("plan",new Map{{"value",PilotChat.Plain(value,1200)}},()=>cancelled));
+        if(op=="pilotQuick"){
+            bool worked=false;
+            try{var said=await Task.Run(()=>hands.Query("quick",new Map{{"value",id},{"how",value}}));worked=true;return said;}
+            finally{Log("Device setting","Pilot",worked,1);}
+        }
         if(op=="pilotApp"||op=="pilotTask"){
             bool start=op=="pilotTask"||Flag(m,"approved");
             if(start&&!Flag(m,"approved"))throw new InvalidOperationException("Review and confirm before continuing.");
@@ -135,7 +143,7 @@ internal sealed partial class Studio {
             if(start)AllowSetForegroundWindow(-1);
             bool ok=false;
             try{
-                var outcome=await Task.Run(()=>core.Query(op=="pilotApp"?"open":"task",task,()=>cancelled));
+                var outcome=await Task.Run(()=>(op=="pilotApp"?hands:core).Query(op=="pilotApp"?"open":"task",task,()=>cancelled));
                 ok=op=="pilotApp"||Field(outcome,"state")!="stuck";return outcome;
             }finally{if(start)Log(op=="pilotApp"?"Open on PC":"Task in your apps","Pilot",ok,1);}
         }
