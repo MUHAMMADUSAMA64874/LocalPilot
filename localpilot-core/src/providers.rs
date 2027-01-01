@@ -196,13 +196,15 @@ impl Providers {
         match op {
             "warm" => Ok(self.resident.status()),
             "prime" => {
-                let body = json!({"model":session.model,"messages":[{"role":"system","content":SYSTEM},
-                    {"role":"user","content":"Say OK."}],"temperature":0,"max_tokens":1,
-                    "seed":1103,"stream":false,"cache_prompt":true,"id_slot":0,
-                    "chat_template_kwargs":{"enable_thinking":false}});
-                session
-                    .http
-                    .json("/v1/chat/completions", Some(&body), stop)?;
+                // The fixed texts are read ahead. A processor would be busy with them for too long.
+                let tasks = if session.device == "cuda" { &task::PROMPTS[..] } else { &[] };
+                for system in tasks.iter().chain([&SYSTEM]) {
+                    let body = json!({"model":session.model,"messages":[{"role":"system","content":system},
+                        {"role":"user","content":"Say OK."}],"temperature":0,"max_tokens":1,
+                        "seed":1103,"stream":false,"cache_prompt":true,
+                        "chat_template_kwargs":{"enable_thinking":false}});
+                    session.http.json("/v1/chat/completions", Some(&body), stop)?;
+                }
                 Ok(self.resident.status())
             }
             "classify" => {
@@ -307,7 +309,7 @@ impl Session {
             let req = json!({"model":self.model,"messages":[{"role":"system","content":system},
                 {"role":"user","content":user},{"role":"assistant","content":prefix}],
                 "grammar":grammar,"temperature":0,"max_tokens":n,"seed":1103,"stream":false,
-                "cache_prompt":true,"id_slot":0,"chat_template_kwargs":{"enable_thinking":false}});
+                "cache_prompt":true,"chat_template_kwargs":{"enable_thinking":false}});
             let v = self.http.json("/v1/chat/completions", Some(&req), stop)?;
             let answer = &v["choices"][0];
             if answer["finish_reason"] != "stop" || !answer["message"]["content"].is_string() {
@@ -325,7 +327,7 @@ impl Session {
             "/completion",
             Some(
                 &json!({"prompt":text,"grammar":grammar,"n_predict":n,"temperature":0,
-           "seed":1103,"stream":false,"id_slot":0,"cache_prompt":true}),
+           "seed":1103,"stream":false,"cache_prompt":true}),
             ),
             stop,
         )
@@ -410,7 +412,6 @@ impl Session {
             "temperature":0,"stream":true,"max_tokens":limit});
         if self.builtin {
             payload["seed"] = json!(1103);
-            payload["id_slot"] = json!(0);
             payload["cache_prompt"] = json!(true);
             payload["stream_options"] = json!({"include_usage":true});
             payload["chat_template_kwargs"] = json!({"enable_thinking":false});
