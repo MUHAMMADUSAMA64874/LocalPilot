@@ -154,6 +154,16 @@ fn alike(name: &str, asked: &[String]) -> bool {
     !name.is_empty() && name.iter().all(|w| asked.contains(w)) && asked.iter().all(|w| name.contains(w))
 }
 
+/// True for the switch that the task names.
+pub fn meant(name: &str, task: &str) -> bool {
+    switching(task).is_some_and(|(asked, _)| alike(name, &asked))
+}
+
+/// True when the task is to turn something on or off.
+pub fn toggles(task: &str) -> bool {
+    switching(task).is_some()
+}
+
 pub fn browser(app: &str) -> bool {
     has(app, &["chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "arc"])
 }
@@ -783,7 +793,6 @@ mod tests {
         assert_eq!(of(&list, &["click Transparency effects (nothing changed)".into()]), None);
         list[0].state = "off";
         assert_eq!(of(&list, &opened), Some(Step::Done("Transparency effects is off.".into())));
-        let meant = |name: &str, task: &str| switching(task).is_some_and(|(asked, _)| alike(name, &asked));
         assert!(meant("Bluetooth", "Turn Bluetooth on") && !meant("Notifications", "Turn off notifications from WhatsApp"));
         assert!(switching("Play a song").is_none());
         assert!(!proven(task, &["open colors in Settings".into(), "click Background".into()]));

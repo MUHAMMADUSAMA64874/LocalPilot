@@ -46,6 +46,7 @@ pub struct Screen {
     pub title: String,
     pub app: String,
     pub controls: Vec<Control>,
+    more: bool,
     elements: Vec<(IUIAutomationElement, RECT)>,
 }
 
@@ -54,7 +55,11 @@ impl Screen {
         if self.window.is_invalid() {
             return "text \"Nothing is open\"".into();
         }
-        self.controls.iter().map(Control::line).collect::<Vec<_>>().join("\n")
+        let mut lines: Vec<String> = self.controls.iter().map(Control::line).collect();
+        if self.more {
+            lines.push("text \"More below. Use scroll down to see it\"".into());
+        }
+        lines.join("\n")
     }
     pub fn control(&self, id: usize) -> Option<&Control> {
         self.controls.iter().find(|c| c.id == id && c.kind != Kind::Text)
@@ -191,6 +196,7 @@ pub struct Desk {
     ui: IUIAutomation,
     cache: IUIAutomationCacheRequest,
     seen: IUIAutomationCondition,
+    hidden: IUIAutomationCondition,
 }
 
 impl Desk {
@@ -223,12 +229,17 @@ impl Desk {
                 UIA_ValueIsReadOnlyPropertyId,
                 UIA_IsRangeValuePatternAvailablePropertyId,
                 UIA_RangeValueValuePropertyId,
+                UIA_ScrollVerticallyScrollablePropertyId,
+                UIA_ScrollVerticalScrollPercentPropertyId,
             ] {
                 cache.AddProperty(id).map_err(er)?;
             }
             let visible = ui.CreatePropertyCondition(UIA_IsOffscreenPropertyId, &VARIANT::from(false)).map_err(er)?;
             let seen = ui.CreateAndCondition(&visible, &ui.ControlViewCondition().map_err(er)?).map_err(er)?;
-            Ok(Self { ui, cache, seen })
+            let away = ui.CreatePropertyCondition(UIA_IsOffscreenPropertyId, &VARIANT::from(true)).map_err(er)?;
+            let turns = ui.CreatePropertyCondition(UIA_IsTogglePatternAvailablePropertyId, &VARIANT::from(true)).map_err(er)?;
+            let hidden = ui.CreateAndCondition(&away, &turns).map_err(er)?;
+            Ok(Self { ui, cache, seen, hidden })
         }
     }
 
@@ -236,12 +247,18 @@ impl Desk {
     pub fn read(&self, task: &str) -> Res<Screen> {
         let windows = top();
         let Some(main) = windows.first() else {
-            return Ok(Screen { window: HWND::default(), title: "Desktop".into(), app: String::new(), controls: vec![], elements: vec![] });
+            return Ok(Screen { window: HWND::default(), title: "Desktop".into(), app: String::new(), controls: vec![], more: false, elements: vec![] });
         };
-        let mut all = Vec::new();
+        let (mut all, mut more) = (Vec::new(), false);
         // An open menu covers the window, so it comes first.
         for shown in windows[1..].iter().chain([main]) {
-            self.collect(shown.window, &mut all)?;
+            more = self.collect(shown.window, &self.seen, &mut all)?;
+        }
+        // A switch that was scrolled past still works.
+        if steps::toggles(task) && !all.iter().any(|f| steps::meant(&f.control.name, task)) {
+            let mut away = Vec::new();
+            self.collect(main.window, &self.hidden, &mut away)?;
+            all.extend(away.into_iter().filter(|f| steps::meant(&f.control.name, task)));
         }
         let (title, app, window) = (main.title.clone(), main.app.clone(), main.window);
         all.retain(|f| !steps::frame(&f.control.name, task));
@@ -272,20 +289,28 @@ impl Desk {
             bytes += control.name.len() + control.value.len() + 14;
             controls.push(control);
         }
-        Ok(Screen { window, title, app, controls, elements })
+        Ok(Screen { window, title, app, controls, more, elements })
     }
 
-    fn collect(&self, window: HWND, all: &mut Vec<Found>) -> Res<()> {
+    // True when the largest list or page goes on below.
+    fn collect(&self, window: HWND, which: &IUIAutomationCondition, all: &mut Vec<Found>) -> Res<bool> {
+        let (mut largest, mut more) = (0, false);
         unsafe {
             let root = self.ui.ElementFromHandle(window).map_err(er)?;
-            let list = root.FindAllBuildCache(TreeScope_Descendants, &self.seen, &self.cache).map_err(er)?;
+            let list = root.FindAllBuildCache(TreeScope_Descendants, which, &self.cache).map_err(er)?;
             for i in 0..list.Length().unwrap_or(0).min(4000) {
-                if let Some(found) = list.GetElement(i).ok().and_then(|e| found(e)) {
-                    all.push(found);
+                let Ok(e) = list.GetElement(i) else { continue };
+                if e.GetCachedPropertyValue(UIA_ScrollVerticallyScrollablePropertyId).is_ok_and(|v| bool::try_from(&v).unwrap_or(false)) {
+                    let size = e.CachedBoundingRectangle().map_or(0, |r| i64::from(r.right - r.left) * i64::from(r.bottom - r.top));
+                    if size > largest {
+                        let at = e.GetCachedPropertyValue(UIA_ScrollVerticalScrollPercentPropertyId).ok().and_then(|v| f64::try_from(&v).ok());
+                        (largest, more) = (size, at.is_some_and(|at| at < 98.0));
+                    }
                 }
+                all.extend(found(e));
             }
         }
-        Ok(())
+        Ok(more)
     }
 
     pub fn press(&self, screen: &Screen, id: usize) -> Res<()> {
@@ -381,11 +406,12 @@ fn found(element: IUIAutomationElement) -> Option<Found> {
             return None;
         }
         let area = e.CachedBoundingRectangle().ok()?;
-        if area.right - area.left < 4 || area.bottom - area.top < 4 {
-            return None;
-        }
         let kind = e.CachedControlType().ok()?;
         let (invoke, toggle) = (flag(UIA_IsInvokePatternAvailablePropertyId), flag(UIA_IsTogglePatternAvailablePropertyId));
+        // A switch out of view has no size.
+        if !toggle && (area.right - area.left < 4 || area.bottom - area.top < 4) {
+            return None;
+        }
         let (value, read_only) = (flag(UIA_IsValuePatternAvailablePropertyId), flag(UIA_ValueIsReadOnlyPropertyId));
         let (role, kind) = match kind {
             UIA_EditControlTypeId if !read_only => ("field", Kind::Fill),
@@ -553,6 +579,9 @@ fn write(window: HWND, text: &str) -> Res<()> {
 
 // A real click, then the pointer goes back.
 fn tap(window: HWND, e: &IUIAutomationElement, area: &RECT) -> Res<()> {
+    if area.right - area.left < 4 {
+        return Err("That control is not in view.".into());
+    }
     front(window)?;
     unsafe {
         let mut at = POINT::default();
