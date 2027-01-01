@@ -54,9 +54,9 @@ pub fn open(app: &App) -> Res<()> {
     start(Command::new("explorer.exe").raw_arg(format!("\"shell:AppsFolder\\{id}\"")))
 }
 
-pub fn search(words: &str) -> Res<()> {
+pub fn search(address: &str, words: &str) -> Res<()> {
     let query: String = words.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
-    browse(&format!("www.google.com/search?q={query}"))
+    browse(&format!("{address}{query}"))
 }
 
 pub fn browse(address: &str) -> Res<()> {
