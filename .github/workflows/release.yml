@@ -87,9 +87,8 @@ jobs:
       - name: Speak and ask
         shell: powershell
         run: |
-          $lines=@(app\Smoke.exe $env:PLACE studio\test\count.wav tasks)
+          app\Smoke.exe $env:PLACE studio\test\count.wav tasks | ForEach-Object {if($_ -match '^(PASS|FAIL) '){"::notice title=Real models::$_"}else{$_}}
           $code=$LASTEXITCODE
-          $lines | ForEach-Object {if($_ -match '^(PASS|FAIL) '){"::notice title=Real models::$_"}else{$_}}
           exit $code
       - name: Open the window
         shell: powershell
