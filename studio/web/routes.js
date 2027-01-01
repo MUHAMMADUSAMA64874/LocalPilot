@@ -426,3 +426,18 @@ function parsePilotRoute(raw,session,selection){
    return {kind:'error',message:'I could not match that action. Choose a window, or open the list of supported apps and routines.'};
  return {kind:'chat',value:text}
 }
+// Words that ask for something to be done on the PC. The local model then decides whether
+// the request is a task or only talk, so a doubtful sentence costs half a second, never an action.
+const taskStart=/^(?:please |can you |could you )?(?:play|press|type|go to|visit|browse|turn (?:on|off|up|down)|switch (?:on|off|to)|enable|disable|mute|unmute|increase|decrease|raise|lower|close|minimi[sz]e|maximi[sz]e|search|send|message|call|connect|download) /;
+const taskEnd=/(?:^| )(?:khol(?:o| do| dein)|chala(?:o| do| dein)|baja(?:o| do| dein)|laga(?:o| do| dein)|daba(?:o| do| dein)|bhej(?:o| do| dein)|barha(?:o| do| dein)|(?:band|on|off|click|type|search|play|send|kam|tez|mute|set|download|connect|message|call) kar(?:o| do| dein)|(?:mein|me|par|pe) .*likh(?:o| do| dein)|کھول(?:و| دو|یں| دیں)|چلا(?:ؤ| دو|ئیں| دیں)|بجا(?:ؤ| دو|ئیں)|لگا(?:ؤ| دو|ئیں| دیں)|دبا(?:ؤ| دو|ئیں)|بھیج(?:و| دو|یں| دیں)|بڑھا(?:ؤ| دو|ئیں| دیں)|(?:بند|آن|آف|کلک|ٹائپ|سرچ|پلے|سینڈ|کم|تیز|میوٹ|سیٹ|کنیکٹ|میسج|کال) کر(?:و| دو|یں| دیں)|(?:میں|پر) .*لکھ(?:و| دو|یں| دیں)|खोल(?:ो| दो|ें| दें)|चला(?:ओ| दो|एं| दें)|बजा(?:ओ| दो|एं)|लगा(?:ओ| दो|एं| दें)|दबा(?:ओ| दो|एं)|भेज(?:ो| दो|ें| दें)|बढ़ा(?:ओ| दो|एं| दें)|(?:बंद|ऑन|ऑफ|क्लिक|टाइप|सर्च|प्ले|कम|तेज|म्यूट|सेट|कनेक्ट|मैसेज|कॉल) कर(?:ो| दो|ें| दें)|(?:में|पर) .*लिख(?:ो| दो|ें| दें))$/u;
+const taskNot=/(?:^| )(?:don.?t|do not|never|mat|nahi[n]?|na|kya|kyun|kaise|kab|kahan|what|why|how|when|where|who|مت|نہیں|نہ|کیا|کیوں|کیسے|کب|کہاں|मत|नहीं|न|क्या|क्यों|कैसे|कब|कहां)(?: |$)/u;
+function taskRoute(text,route){
+ const s=pNorm(text);
+ const asked=route.kind==='error'&&/^I could not match/.test(route.message)||route.kind==='chat'&&(taskStart.test(s)||taskEnd.test(s));
+ return asked&&text.length<=400&&!/[?؟\n]/.test(text)&&!taskNot.test(s)?{kind:'task',value:text}:route
+}
+// One app and nothing else: it opens at once, without the model.
+function appName(text){
+ const s=pNorm(text),m=s.match(/^(?:please )?(?:open|launch|start)(?: the| my)? (.+)$/)||s.match(/^(.+?)(?: ko| کو| को)? (?:khol(?:o| do| dein)|کھول(?:و| دو|یں| دیں)|खोल(?:ो| दो|ें| दें))$/u);
+ return m&&m[1].split(' ').length<=4&&!/[.\\/:]|(?:^| )(?:and|then|in|on|with|aur|phir|mein|par|اور|پھر|میں|پر|और|फिर|में|पर)(?: |$)/u.test(m[1])?m[1]:''
+}

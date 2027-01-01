@@ -78,6 +78,11 @@ function pilotEvent(m){
    draft.querySelector('.pText').append(document.createTextNode(m.info.text));
    view.scrollTop=view.scrollHeight;return true
  }
+ if(m.event==='taskStep'){
+   const log=pilot.messages.findLast(x=>x.steps);
+   if(pilot.op==='tasking'&&log){log.steps.push(m.info.text);paintThread()}
+   return true
+ }
  if(m.event==='unfloat'){miniState(false);return true}
  if(m.event==='talkKey'){
    if(dialog.open||busy||phase)return true;
@@ -193,6 +198,7 @@ function paintThread(){
    const own=!m.me&&!m.reply&&!m.partial,label=m.label||(m.cloud?'Gemini':'');
    return '<div class="pTurn '+(m.me?'pMe':'pAnswer')+'"><div class="pWords">'+(label?'<div class="pBy">'+icon(m.cloud?'cloud':'pilot',16)+esc(label)+'</div>':'')+
    '<div class="pText" dir="auto" translate="no">'+esc(own?T(m.text):m.text)+'</div>'+
+   (m.steps?.length?'<ol class="pSteps" translate="no">'+m.steps.map(x=>'<li dir="auto">'+esc(x)+'</li>').join('')+'</ol>':'')+
    (m.files?.items.length?'<div class="pFiles">'+m.files.items.map(f=>'<button class="pFile" data-p="reveal" data-key="'+esc(f.id)+'">'+icon('doc')+'<span translate="no"><b dir="auto">'+esc(f.name)+'</b><small class="facts" dir="ltr"><span>'+esc(f.modified)+'</span><span>'+(f.bytes<1024?f.bytes+' B':Math.ceil(f.bytes/1024).toLocaleString('en')+' KB')+'</span></small></span>'+icon('folder')+'</button>').join('')+'</div>':'')+
    (actions.length?'<div class="pMeta">'+actions.join('')+'</div>':'')+'</div></div>'
  }).join('');
@@ -297,9 +303,11 @@ function abortPilot(){
 async function workWith(label,work,op='working'){
  if(pilot.op)return;
  const id=beginPilot(op,label);
+ // The model may still be loading. Say so while no words have arrived.
+ const late=op==='streaming'&&setTimeout(()=>{if(id===pilot.generation&&!$('#streamedReply')&&$('#pRunning'))$('#pRunning').textContent=T('Still working. The first answer after a start takes longest…')},12000);
  try{const v=await work();if(id!==pilot.generation)return;if(op==='streaming')pilot.stream=null;return {result:v}}
  catch(e){if(id===pilot.generation)pError(e)}
- finally{endPilot(id)}
+ finally{clearTimeout(late);endPilot(id)}
 }
 async function startMic(){
  if(pilot.alongside)return voiceDesk.event({event:'micFinish'});
@@ -384,6 +392,12 @@ async function confirmPilot(fromVoice=false,token=""){
  if(plan.kind==='routine'){
    reviewPlan(null);await act('play',plan.entry.id);return
  }
+ if(plan.kind==='task'||plan.kind==='taskStep')return runTask(plan);
+ if(plan.kind==='app'){
+   reviewPlan(null);
+   const o=await workWith('Working on this PC…',()=>rpc('pilotApp',{approved:true,value:plan.value}));
+   if(o)answer('Opening '+o.result.name+' on this PC.',{speak:speechDone},pilot.spoken);return
+ }
  const op=({batch:'pilotBatch',control:'pilotDo',draft:'pilotDraft'})[plan.kind]||'pilotOpen';
  const data={approved:true,token,id:plan.ids?plan.ids.join(','):plan.id,value:plan.value||''};
  const o=await workWith(plan.kind==='batch'?'Opening apps in order…':'Working on this PC…',()=>rpc(op,data));
@@ -398,6 +412,21 @@ async function confirmPilot(fromVoice=false,token=""){
  if(plan.kind==='reveal')text='Asked Explorer to show the file.';
  answer(text,{speak:speechDone},pilot.spoken);
  try{await sync()}catch{notify('Open History again to refresh the result.')}
+}
+// The small window stays beside the app in use. It shows each step and asks when one needs approval.
+async function runTask(plan){
+ const step=plan.kind==='taskStep'?plan:null;
+ reviewPlan(null);
+ try{
+   if(!pilot.info.mini)miniState(await rpc('pilotFloat',{on:true}));
+   if(!step)pushMsg({text:plan.task,label:'Task',steps:[]});
+   const o=await workWith('Working in your apps. Press Esc to stop.',()=>rpc('pilotTask',{approved:true,value:plan.task,history:plan.history||[],step:step?.step||null}),'tasking');
+   if(!o)return;
+   const r=o.result;
+   if(r.state==='confirm')return reviewPlan({kind:'taskStep',task:plan.task,step:r.approved,history:r.history,title:'Allow this step?',caption:r.text+'\n'+r.window,action:'Allow'});
+   if(r.state==='ask'){pilot.asked={task:plan.task,history:r.history};return answer(r.text,{label:'Question'})}
+   answer(r.state==='done'?r.text:'I could not finish this task. Last step: '+r.text,r.state==='done'?{speak:speechDone}:{},pilot.spoken)
+ }finally{sync().catch(()=>{})}
 }
 async function routePilot(r,spoken=false,demo=false){
  pilot.spoken=spoken&&!demo;
@@ -440,6 +469,23 @@ async function routePilot(r,spoken=false,demo=false){
    break}
  case 'batch':reviewPlan({...r,title:'Open in order',caption:r.ids.map((i,n)=>(n+1)+'. '+launchNames[i]).join('\n'),action:'Open all'});break;
  case 'error':answer(r.message,{appMenu:true,speak:'یہ کام واضح نہیں ہے۔ براہ کرم دوبارہ کوشش کریں۔'},spoken);break;
+ case 'task':{
+   // A reply to the question that stopped the last task.
+   if(r.asked)return runTask({kind:'task',...r.asked,task:r.asked.task+' ('+r.value+')'});
+   const name=appName(r.value);
+   if(name){
+     const found=await rpc('pilotApp',{value:name}).catch(()=>null);
+     if(found){
+       reviewPlan({kind:'app',value:name,title:found.name,caption:'Open on this PC.',action:'Open'});
+       if(pilot.instant&&!spoken)await confirmPilot();
+       break
+     }
+   }
+   const o=await workWith('Reading your request…',()=>rpc('pilotPlan',{value:r.value}));
+   if(!o)break;
+   if(!o.result.task){await routePilot({kind:'chat',value:r.value},spoken);break}
+   reviewPlan({kind:'task',task:o.result.task,title:o.result.task,caption:'LocalPilot will use your apps for this. It asks before it sends, buys or deletes. Press Esc to stop.',action:'Start'});
+   break}
  case 'chat':{
    const remote=pilot.provider==='gemini';
    if(remote&&!pilot.info.online){setDraft(r.value,false);settingsDialog();break}
@@ -487,9 +533,11 @@ async function sendPilot(spoken=false,demo=false){
    r={kind:'chat',value:text+'\n\n'+doc.source,documentTask:true,documentId:doc.id}
  }else{
    const long=documentInput(text);
-   r=remote||long?{kind:'chat',value:text}:localFilesIntent(text)||pilotRoute(text,state,pilot.selection);
-   if(spoken&&!remote&&!demo&&!long&&typeof voiceDesk!=='undefined')r=voiceDesk.resolve(text,r);
-   if(!remote&&r.kind==='chat'&&long)r.documentId=Symbol()
+   r=pilot.asked&&!remote&&!demo?{kind:'task',value:text,asked:pilot.asked}:remote||long?{kind:'chat',value:text}:localFilesIntent(text)||pilotRoute(text,state,pilot.selection);
+   if(spoken&&!remote&&!demo&&!long&&!r.asked&&typeof voiceDesk!=='undefined')r=voiceDesk.resolve(text,r);
+   if(!remote&&!demo&&!long)r=taskRoute(text,r);
+   if(!remote&&r.kind==='chat'&&long)r.documentId=Symbol();
+   pilot.asked=null
  }
  setDraft('',false);pushMsg({me:true,text,cloud:remote,scope:r.kind==='chat'&&!remote?chatScope():null,documentId:r.documentId});
  try{await routePilot(r,spoken,demo)}catch(e){pError(e)}
@@ -550,7 +598,7 @@ async function pilotAct(a,k){
  case 'mark':await rpc('pilotMark',{id:k||pilot.plan?.id});break;
  case 'disconnect':reviewPlan(null);pilot.selection=null;paintSelection();await rpc('pilotClear');updateControls();break;
  case 'talkHere':close();await startMic();break;
- case 'new':discardDocument();clearFileContext();stopTalk();reviewPlan(null);pilot.messages=[];pilot.selection=null;pilot.spoken=false;setDraft('',false);pilotHome();await rpc('pilotClear');break;
+ case 'new':pilot.asked=null;discardDocument();clearFileContext();stopTalk();reviewPlan(null);pilot.messages=[];pilot.selection=null;pilot.spoken=false;setDraft('',false);pilotHome();await rpc('pilotClear');break;
  case 'demo':await demoPilot();break;
  case 'confirm':await confirmPilot();break;
  case 'discardPlan':stopTalk();clearFileContext();reviewPlan(null);break;
