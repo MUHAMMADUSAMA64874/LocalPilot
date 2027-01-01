@@ -56,7 +56,15 @@ pub fn open(app: &App) -> Res<()> {
 
 pub fn search(words: &str) -> Res<()> {
     let query: String = words.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
-    start(Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", &format!("https://www.google.com/search?q={query}")]))
+    browse(&format!("www.google.com/search?q={query}"))
+}
+
+pub fn browse(address: &str) -> Res<()> {
+    start(Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", &format!("https://{address}")]))
+}
+
+pub fn settings(page: &str) -> Res<()> {
+    start(Command::new("explorer.exe").arg(format!("ms-settings:{page}")))
 }
 
 fn start(command: &mut Command) -> Res<()> {

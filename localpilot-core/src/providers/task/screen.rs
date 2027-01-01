@@ -1,7 +1,7 @@
 //! The window on top: its controls as short lines, and one action on one of them.
 //! Everything goes through UI Automation. The mouse moves only for a control without it.
 #![allow(non_upper_case_globals)]
-use super::steps::{Control, Kind};
+use super::steps::{self, Control, Kind};
 use std::{
     collections::HashMap,
     mem::size_of,
@@ -11,7 +11,7 @@ use std::{
 use windows::{
     core::{Interface, BOOL, BSTR, PWSTR},
     Win32::{
-        Foundation::{CloseHandle, HWND, LPARAM, POINT, RECT},
+        Foundation::{CloseHandle, HWND, LPARAM, POINT, RECT, WPARAM},
         Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED},
         System::{
             Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED},
@@ -226,6 +226,7 @@ impl Desk {
             self.collect(shown.window, &mut all)?;
         }
         let (title, app, window) = (main.title.clone(), main.app.clone(), main.window);
+        all.retain(|f| !steps::frame(&f.control.name, task));
         let task: Vec<String> = task.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| w.chars().count() > 2).map(Into::into).collect();
         let (mut pressed, mut shown, mut bytes) = (0, 0, 0);
         let crowded = all.iter().filter(|f| f.control.kind != Kind::Text).count() > MOST;
@@ -392,6 +393,8 @@ fn found(element: IUIAutomationElement) -> Option<Found> {
         if name.is_empty() && kind != Kind::Fill
             || name.to_lowercase().contains("terminal") && kind == Kind::Fill
             || kind == Kind::Text && name.chars().count() < 2
+            || name.starts_with("Vertical ") && name.ends_with("crease")
+            || name.starts_with("Horizontal ") && name.ends_with("crease")
             || ["Small", "Large", "Page", "Up", "Down", "Line"].iter().any(|p| id.starts_with(p))
                 && ["Increment", "Decrement", "Button", "PageButton"].iter().any(|p| id.ends_with(p))
         {
@@ -472,6 +475,16 @@ fn press(key: VIRTUAL_KEY, up: bool) -> INPUT {
     stroke(key, 0, flags)
 }
 
+/// Keys for Windows itself, whatever window is in front.
+pub fn combo(list: &[VIRTUAL_KEY]) -> Res<()> {
+    let strokes: Vec<INPUT> = list.iter().map(|k| press(*k, false)).chain(list.iter().rev().map(|k| press(*k, true))).collect();
+    if send(&strokes) {
+        Ok(())
+    } else {
+        Err("Windows did not accept the keys.".into())
+    }
+}
+
 fn chord(window: HWND, keys: &str) -> Res<()> {
     let list: Vec<VIRTUAL_KEY> = keys
         .split('+')
@@ -499,12 +512,7 @@ fn chord(window: HWND, keys: &str) -> Res<()> {
     if !in_front(window) {
         return Err(MOVED.into());
     }
-    let strokes: Vec<INPUT> = list.iter().map(|k| press(*k, false)).chain(list.iter().rev().map(|k| press(*k, true))).collect();
-    if send(&strokes) {
-        Ok(())
-    } else {
-        Err("Windows did not accept the keys.".into())
-    }
+    combo(&list)
 }
 
 fn write(window: HWND, text: &str) -> Res<()> {
@@ -546,6 +554,18 @@ fn tap(window: HWND, e: &IUIAutomationElement, area: &RECT) -> Res<()> {
         let _ = SetCursorPos(old.x, old.y);
         ok.then_some(()).ok_or_else(|| "Windows did not accept the click.".into())
     }
+}
+
+/// Asks every window of an app to close. The app itself offers to save.
+pub fn close(name: &str) -> Res<String> {
+    let list: Vec<Shown> = windows().into_iter().filter_map(shown).filter(|w| !w.popup).collect();
+    let titles: Vec<String> = list.iter().map(|w| w.title.rsplit(" - ").next().unwrap_or("").to_owned()).collect();
+    let found = steps::app(name, titles.iter().map(String::as_str)).or_else(|| steps::app(name, list.iter().map(|w| w.app.as_str())));
+    let found = found.ok_or("That app is not open.")?;
+    for window in list.iter().filter(|w| w.pid == list[found].pid) {
+        unsafe { PostMessageW(Some(window.window), WM_CLOSE, WPARAM(0), LPARAM(0)) }.map_err(er)?;
+    }
+    Ok(titles[found].clone())
 }
 
 /// True while the user holds Esc.
