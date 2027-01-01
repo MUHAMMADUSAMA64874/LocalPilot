@@ -1,14 +1,11 @@
 //! Every app in the Start menu, and how to start one.
 use super::screen::Res;
 use std::{os::windows::process::CommandExt, process::Command};
-use windows::{
-    core::{w, PWSTR},
-    Win32::{
-        System::Com::CoTaskMemFree,
-        UI::Shell::{
-            AssocQueryStringW, BHID_EnumItems, FOLDERID_AppsFolder, IEnumShellItems, IShellItem, SHGetKnownFolderItem,
-            ASSOCF_IS_PROTOCOL, ASSOCSTR_EXECUTABLE, KF_FLAG_DEFAULT, SIGDN, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING,
-        },
+use windows::Win32::{
+    System::Com::CoTaskMemFree,
+    UI::Shell::{
+        BHID_EnumItems, FOLDERID_AppsFolder, IEnumShellItems, IShellItem, SHGetKnownFolderItem, KF_FLAG_DEFAULT,
+        SIGDN, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING,
     },
 };
 
@@ -62,20 +59,9 @@ pub fn search(address: &str, words: &str) -> Res<()> {
     browse(&format!("{address}{query}"))
 }
 
+/// Explorer hands the address to the default browser. Without the quotes it opens a folder instead.
 pub fn browse(address: &str) -> Res<()> {
-    let link = format!("https://{address}");
-    let mut path = [0u16; 600];
-    let mut size = path.len() as u32;
-    let found = unsafe { AssocQueryStringW(ASSOCF_IS_PROTOCOL, ASSOCSTR_EXECUTABLE, w!("https"), w!("open"), Some(PWSTR(path.as_mut_ptr())), &mut size) };
-    let path = String::from_utf16_lossy(&path[..(size as usize).saturating_sub(1).min(600)]);
-    let handler = |link: &str| start(Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", link]));
-    match path.rsplit('\\').next().unwrap_or("").to_lowercase().as_str() {
-        // No browser was ever chosen here. Edge is part of Windows.
-        "openwith.exe" => handler(&format!("microsoft-edge:{link}")),
-        // A browser from the Store has no program of its own.
-        name if found.is_err() || !name.ends_with(".exe") || name == "launchwinapp.exe" => handler(&link),
-        _ => start(Command::new(&path).arg(&link)),
-    }
+    start(Command::new("explorer.exe").raw_arg(format!("\"https://{address}\"")))
 }
 
 pub fn settings(page: &str) -> Res<()> {
