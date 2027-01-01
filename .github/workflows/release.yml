@@ -27,7 +27,7 @@ jobs:
       - run: |
           tests=interface views=$(printf '%s,' ${{ matrix.part }}-{light,dark}-{1140,820,439,360})
           if [ ${{ matrix.part }} = other ]; then
-            tests='thousand quick-route file-routes phonetic home-unit voice-routing phase2 revision pilot ui desktop file-ui documents models' views=
+            tests='thousand quick-route file-routes phonetic home-unit voice-routing phase2 revision pilot ui desktop file-ui documents models task' views=
           fi
           for test in $tests; do
             echo "== $test"
@@ -87,9 +87,9 @@ jobs:
       - name: Speak and ask
         shell: powershell
         run: |
-          $lines=@(app\Smoke.exe $env:PLACE studio\test\count.wav)
+          $lines=@(app\Smoke.exe $env:PLACE studio\test\count.wav tasks)
           $code=$LASTEXITCODE
-          $lines | ForEach-Object {"::notice title=Real models::$_"}
+          $lines | ForEach-Object {if($_ -match '^(PASS|FAIL) '){"::notice title=Real models::$_"}else{$_}}
           exit $code
       - name: Open the window
         shell: powershell
