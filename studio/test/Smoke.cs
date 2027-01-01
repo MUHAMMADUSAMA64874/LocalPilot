@@ -34,6 +34,7 @@ internal static class Smoke {
                     Console.WriteLine("PLAN "+request+" => "+plan["task"]+" in "+clock.ElapsedMilliseconds+" ms");
                     var end=core.Query("task",new Map{{"value",plan["task"]??request},{"approved",null}});
                     Console.WriteLine("END "+new JavaScriptSerializer().Serialize(end)+" in "+clock.ElapsedMilliseconds+" ms");
+                    foreach(var p in System.Diagnostics.Process.GetProcesses())if(p.MainWindowTitle!="")Console.WriteLine("OPEN "+p.ProcessName+" | "+p.MainWindowTitle);
                     if(proof!=null)Check(request,proof(),end["state"]);else look("after");
                 }catch(Exception e){if(proof!=null)Check(request,false,e.Message);else Console.WriteLine("END "+e.Message);}
             };
