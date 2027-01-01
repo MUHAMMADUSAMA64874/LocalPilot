@@ -13,6 +13,7 @@ const mock=()=>{
  window.step=text=>receive({data:{event:'taskStep',info:{text}}});
  const data={state:()=>({saved:[],stars:[],history:[]}),voiceState:()=>({}),pilotInfo:()=>({appearance:{language:'en',theme:'light',chosen:true},local:true}),
   pilotFloat:q=>q.on,pilotPlan:q=>({task:/joke|paragraph/.test(q.value)?null:'Plan: '+q.value}),pilotTask:()=>out.shift(),
+  pilotQuick:q=>{if(q.id==='wifi')throw Error('Wi-Fi is not available on this PC.');return {text:'Volume is 60%.'}},
   pilotApp:q=>{if(/whatsapp/i.test(q.value))return {name:'WhatsApp'};throw Error('No installed app has that name.')},pilotChat:()=>'A reply.'};
  window.chrome=window.chrome||{};window.chrome.webview={addEventListener:(_,fn)=>{receive=fn},postMessage(q){
   calls.push(q);if(q.op===hold){window.held=q;return}
@@ -29,8 +30,8 @@ async function test(){
   const ops=op=>page.evaluate(op=>calls.filter(q=>q.op===op),op),last=async op=>(await ops(op)).at(-1);
   const title=()=>page.innerText('#pReview h3'),press=a=>page.click('#pReview [data-p='+a+']'),idle=()=>page.waitForFunction(()=>!pilot.op&&!busy);
 
-  await ask('Turn on dark mode');
-  assert.equal(await title(),'Plan: Turn on dark mode');
+  await ask('Turn off transparency');
+  assert.equal(await title(),'Plan: Turn off transparency');
   assert.equal((await ops('pilotTask')).length,0,'nothing runs before the user agrees');
   await page.evaluate(()=>{hold='pilotTask'});await press('confirm');
   await page.waitForFunction(()=>window.held);
@@ -48,7 +49,7 @@ async function test(){
   await page.evaluate(()=>out.push({state:'done',text:'Sent.',history:[]}));
   await ask('Ali Work');
   sent=await last('pilotTask');
-  assert.deepEqual([sent.value,sent.step,sent.history],['Plan: Turn on dark mode (Ali Work)',null,['click Send']]);
+  assert.deepEqual([sent.value,sent.step,sent.history],['Plan: Turn off transparency (Ali Work)',null,['click Send']]);
   assert.match(await page.innerText('#conversation'),/Sent\./);
 
   // A refused step never runs.
@@ -60,6 +61,20 @@ async function test(){
   await ask('WhatsApp kholo');await page.waitForFunction(()=>/WhatsApp on this PC/.test(document.querySelector('#conversation').innerText));
   assert.deepEqual((await ops('pilotApp')).slice(-2).map(q=>!!q.approved),[false,true]);
   assert.equal((await ops('pilotPlan')).length,plans);
+  // Device commands run at once in every language, and only on their exact words.
+  const quick=[['Turn on dark mode','dark','on'],['dark mode band kar do','dark','off'],['ڈارک موڈ آن کر دو','dark','on'],['डार्क मोड बंद करो','dark','off'],
+   ['awaaz kam karo','volume','down'],['Volume up','volume','up'],['turn the volume down','volume','down'],['آواز بڑھا دو','volume','up'],['आवाज़ बढ़ाओ','volume','up'],['volume 50 kar do','volume','50'],['Set volume to 30%','volume','30'],
+   ['awaaz band kar do','mute','on'],['unmute','mute','off'],['screen ki roshni kam karo','brightness','down'],['ब्राइटनेस बढ़ाओ','brightness','up'],['brightness 70','brightness','70'],
+   ['Wi-Fi band kar do','wifi','off'],['وائی فائی آن کرو','wifi','on'],['بلوٹوتھ بند کر دو','bluetooth','off'],['turn bluetooth on','bluetooth','on'],
+   ['agla gaana lagao','media','next'],['پچھلا گانا چلاؤ','media','previous'],['gaana rok do','media','play'],['pause','media','play'],['show desktop','desktop','on'],['screenshot lo','screenshot','on']];
+  assert.deepEqual(await page.evaluate(list=>list.map(([t])=>{const r=quickRoute(t);return r&&[t,r.id,r.value]}),quick),quick);
+  for(const text of ['dark mode kya hai','volume','awaaz','Wi-Fi ka password kya hai','turn on the light in my room','bluetooth speaker kharidna hai','play','next week ka plan','volume of a cube 3','gaana','roshni ki raftaar'])
+   assert.equal(await page.evaluate(t=>quickRoute(t),text),null,text);
+  await ask('Volume up');assert.deepEqual([(await last('pilotQuick')).id,(await last('pilotQuick')).value],['volume','up']);
+  assert.match(await page.innerText('#conversation'),/Volume is 60%\./);
+  const asked=(await ops('pilotPlan')).length;
+  await ask('Wi-Fi band kar do');assert.equal((await ops('pilotPlan')).length,asked+1,'without a switch it becomes a task');await press('discardPlan');
+
   // Talk and questions stay talk.
   await ask('Play me a joke');assert.match(await page.innerText('#conversation'),/A reply\./);
   for(const text of ['How do I turn on dark mode?','dark mode kya hai','Chrome mat kholo','Delete all my files']){
@@ -69,7 +84,7 @@ async function test(){
   }
   // Esc ends the run and its late reply is ignored.
   await page.evaluate(()=>{window.held=null;hold='pilotTask'});
-  await page.fill('#ask','Turn off Bluetooth');await page.press('#ask','Enter');await page.waitForSelector('#pReview h3');await press('confirm');
+  await page.fill('#ask','Turn off notifications');await page.press('#ask','Enter');await page.waitForSelector('#pReview h3');await press('confirm');
   await page.waitForFunction(()=>window.held);await page.keyboard.press('Escape');await page.waitForFunction(()=>!pilot.op);
   assert((await ops('cancel')).length>0);
   const words=await page.innerText('#conversation');

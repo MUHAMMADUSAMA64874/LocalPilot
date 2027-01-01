@@ -14,8 +14,11 @@ internal static class Smoke {
         if(!ok)failed++;
         Console.WriteLine((ok?"PASS ":"FAIL ")+name+": "+new JavaScriptSerializer().Serialize(seen));
     }
+    static bool On(string name){
+        return !Object.Equals(0,Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",name,1));
+    }
     static void Tasks(string folder){
-        Func<bool> dark=()=>Object.Equals(0,Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1));
+        Func<bool> dark=()=>!On("AppsUseLightTheme");
         using(var core=new CoreClient(folder,delegate(string kind,object info){if(kind=="step")Console.WriteLine("STEP "+new JavaScriptSerializer().Serialize(info));})){
             Func<string,string> look=label=>{
                 var seen=core.Query("look",new Map());
@@ -35,7 +38,18 @@ internal static class Smoke {
             };
             Check("Installed app",(string)core.Query("open",new Map{{"value","note pad"},{"approved",false}})["name"]=="Notepad","note pad");
             run("Notepad kholo aur us mein likho Salam Pakistan",()=>look("after").Contains("Salam Pakistan"));
-            run("Turn on dark mode",dark);
+            Func<string,string,string> quick=(what,how)=>{
+                var clock=System.Diagnostics.Stopwatch.StartNew();
+                try{return core.Query("quick",new Map{{"value",what},{"how",how}})["text"]+" "+clock.ElapsedMilliseconds+" ms";}catch(Exception e){return e.Message;}
+            };
+            string said=quick("dark","on");
+            Check("Dark mode",dark(),said);
+            foreach(var pair in new[]{"volume 30","volume up","mute on","brightness up","wifi on","bluetooth off","media next","screenshot on"}){
+                var part=pair.Split(' ');Console.WriteLine("QUICK "+pair+" => "+quick(part[0],part[1]));
+            }
+            run("Turn off transparency effects",()=>!On("EnableTransparency"));
+            run("Close Notepad",()=>true);
+            run("Google par biryani ki recipe search karo",()=>look("after").Contains("biryani"));
         }
     }
     static int Main(string[] args){
