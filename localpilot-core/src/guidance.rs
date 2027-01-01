@@ -20,7 +20,7 @@ fn dominant(input: &str, start: char, end: char) -> bool {
     matching > letters / 2
 }
 
-fn transliterated(input: &str) -> bool {
+pub fn transliterated(input: &str) -> bool {
     let text = input.to_ascii_lowercase();
     if text.contains("roman urdu") || text.contains("hinglish") {
         return true;
@@ -134,6 +134,17 @@ fn meanings(text: &str) -> Vec<(&'static str, &'static str)> {
         .collect()
 }
 
+/// Meanings of the Roman Urdu words in a request, for the model.
+pub fn hints(input: &str) -> String {
+    let words: Vec<_> = meanings(input).into_iter().map(|(word, meaning)| format!("{word} = {meaning}")).collect();
+    words.join("; ")
+}
+
+/// After earlier messages the model drops the line labels and its working lines
+/// would reach the user. The server allows only this shape.
+pub const THREE_LINES: &str = r#"root ::= "English: " line "\nAnswer: " line "\nJawab: " line
+line ::= [^\n]+"#;
+
 /// The local model knows facts in English but misreads Roman Urdu. For a short
 /// question, have it settle the meaning and the answer in English first.
 pub fn english_first(input: &str, context: &str) -> Option<String> {
@@ -175,12 +186,9 @@ English: the exact meaning of the request in English\n\
 Answer: the correct answer in English\n\
 Jawab: that answer in natural Roman Urdu with Latin letters only\n",
     );
-    let words: Vec<_> = meanings(input)
-        .into_iter()
-        .map(|(word, meaning)| format!("{word} = {meaning}"))
-        .collect();
+    let words = hints(input);
     if !words.is_empty() {
-        message.push_str(&format!("Words: {}\n", words.join("; ")));
+        message.push_str(&format!("Words: {words}\n"));
     }
     Some(message + "Request: " + input)
 }
@@ -357,6 +365,7 @@ mod tests {
         assert_eq!(of("Japan ka darul hukumat"), ["capital city"]);
         assert_eq!(of("Jumay ke baad"), ["Friday"]);
         assert_eq!(of("gaari saath kilometer chali"), ["60 kilometers"]);
+        assert_eq!(of("Ghora ya kachwa?"), ["tortoise"]);
         assert_eq!(of("Paanch sau rupay"), ["500"]);
         // then, with, no, give, such, pay
         assert!(of("phir mere saath no do aisi ada karna").is_empty());

@@ -9,7 +9,8 @@ use serde_json::{json, Value};
 use std::{path::PathBuf, time::Instant};
 
 mod document;
-use crate::guidance::{english_first, roman_answer, user_prompt, SYSTEM};
+mod task;
+use crate::guidance::{english_first, roman_answer, user_prompt, SYSTEM, THREE_LINES};
 fn field<'a>(v: &'a Value, k: &str) -> &'a str {
     v[k].as_str().unwrap_or("")
 }
@@ -159,6 +160,12 @@ impl Providers {
             "unload" => {
                 self.resident.stop();
                 return Ok(self.resident.status());
+            }
+            "look" => return task::look(),
+            "open" => return task::open(field(r, "value"), r["approved"] == true),
+            "plan" | "task" => {
+                let _busy = self.resident.busy();
+                return if op == "plan" { self.plan_task(r, stop) } else { self.do_task(r, stop, &send) };
             }
             "chat" | "test" | "classify" | "warm" | "prime" => {}
             _ => return Err("Unknown model request.".into()),
@@ -357,6 +364,7 @@ impl Session {
         &self,
         input: &str,
         user: &str,
+        grammar: &str,
         transform: bool,
         stop: &Stop,
         send: &impl Fn(&str, Value),
@@ -398,6 +406,9 @@ impl Session {
             payload["cache_prompt"] = json!(true);
             payload["stream_options"] = json!({"include_usage":true});
             payload["chat_template_kwargs"] = json!({"enable_thinking":false});
+            if !grammar.is_empty() {
+                payload["grammar"] = json!(grammar);
+            }
         }
         let path = if self.builtin {
             "/v1/chat/completions"
