@@ -63,6 +63,16 @@ fn catalog(id: &str, url: &str, stop: &Stop) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
+/// Requests that need no model. Any channel answers them, also while a model loads.
+pub fn device(r: &Value) -> Option<Result<Value, String>> {
+    Some(match field(r, "op") {
+        "look" => task::look(),
+        "quick" => task::quick(field(r, "value"), field(r, "how")),
+        "open" => task::open(field(r, "value"), r["approved"] == true),
+        _ => return None,
+    })
+}
+
 pub struct Providers {
     pub resident: Resident,
     root: PathBuf,
@@ -161,8 +171,6 @@ impl Providers {
                 self.resident.stop();
                 return Ok(self.resident.status());
             }
-            "look" => return task::look(),
-            "open" => return task::open(field(r, "value"), r["approved"] == true),
             "plan" | "task" => {
                 let _busy = self.resident.busy();
                 return if op == "plan" { self.plan_task(r, stop) } else { self.do_task(r, stop, &send) };
