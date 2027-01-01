@@ -36,6 +36,8 @@ settings colors has dark mode and transparency. settings background has the wall
 /// Asks where a task starts, before any control of the window in front is shown.
 pub fn place(task: &str, title: &str) -> (&'static str, String, String) {
     let grammar = format!("root ::= \"stay\" | \"open \" text | \"web \" text | {}\ntext ::= [^\\n]{{1,120}}", pages());
+    // Settings has a page for each setting. An open one is no reason to stay.
+    let title = if title == "Settings" { "Desktop" } else { title };
     (PLACE, format!("Front: {title}. Task: {task} =>"), grammar)
 }
 
@@ -119,6 +121,10 @@ pub fn start(task: &str) -> Option<Step> {
     if let Some((app, _)) = typing(task) {
         return Some(Step::Open(app));
     }
+    // Night light and a few others have a page of their own.
+    if let Some(name) = switching(task).map(|(asked, _)| asked.join(" ")).filter(|name| page(name).is_some()) {
+        return Some(Step::Settings(name));
+    }
     searching(task).map(|(step, _)| step).or_else(|| opening(task).map(|name| Step::Open(name.into())))
 }
 
@@ -148,14 +154,8 @@ fn alike(name: &str, asked: &[String]) -> bool {
     !name.is_empty() && name.iter().all(|w| asked.contains(w)) && asked.iter().all(|w| name.contains(w))
 }
 
-/// True for the switch that the task names.
-pub fn meant(name: &str, task: &str) -> bool {
-    switching(task).is_some_and(|(asked, _)| alike(name, &asked))
-}
-
-/// True when the task is to turn something on or off.
-pub fn toggles(task: &str) -> bool {
-    switching(task).is_some()
+pub fn browser(app: &str) -> bool {
+    has(app, &["chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "arc"])
 }
 
 /// The next step, when the controls already settle it. Saves a call to the model.
@@ -168,7 +168,10 @@ pub fn obvious(task: &str, history: &[String], title: &str, controls: &[Control]
         return match found {
             Some(c) if (c.state == "on") == on => Some(Step::Done(format!("{} is {}.", c.name, c.state))),
             Some(c) => (!idle || !last.starts_with("click ")).then_some(Step::Click(c.id)),
-            None => None,
+            // Settings shows only the part of a page that is in view.
+            None => (title == "Settings" && !idle && history.iter().filter(|h| *h == "scroll down").count() < 4
+                && (last.starts_with("open ") || last == "scroll down"))
+                .then_some(Step::Scroll(true)),
         };
     }
     if let Some((app, text)) = typing(task) {
@@ -192,7 +195,7 @@ pub fn obvious(task: &str, history: &[String], title: &str, controls: &[Control]
     }
     if let Some((step, whole)) = searching(task) {
         return match step {
-            Step::Web(what) | Step::Video(what) if whole && history.len() == 1 => Some(Step::Done(format!("The results for “{what}” are open."))),
+            Step::Web(what) | Step::Video(what) if whole && !idle && history.len() == 1 => Some(Step::Done(format!("The results for “{what}” are open."))),
             _ => {
                 // The page takes the name of the video.
                 let name = last.strip_prefix("click ").filter(|_| !idle)?;
@@ -201,7 +204,7 @@ pub fn obvious(task: &str, history: &[String], title: &str, controls: &[Control]
             }
         };
     }
-    opening(task).filter(|_| history.len() == 1).map(|name| Step::Done(format!("{name} is open.")))
+    opening(task).filter(|name| history.len() == 1 && (!idle || has(title, &[name]))).map(|name| Step::Done(format!("{name} is open.")))
 }
 
 /// The model likes to call a setting done. It counts only after a press on something with that name.
@@ -368,11 +371,11 @@ impl Step {
 }
 
 /// Only controls on screen can be named, and only fields take text.
-pub fn grammar(controls: &[Control], banned: Option<usize>) -> String {
+pub fn grammar(controls: &[Control], banned: &[usize]) -> String {
     let ids = |fill: bool| {
         let list: Vec<_> = controls
             .iter()
-            .filter(|c| c.kind != Kind::Text && Some(c.id) != banned && (!fill || c.kind == Kind::Fill))
+            .filter(|c| c.kind != Kind::Text && !banned.contains(&c.id) && (!fill || c.kind == Kind::Fill))
             .map(|c| format!("\"{}\"", c.id))
             .collect();
         (!list.is_empty()).then(|| format!("({})", list.join("|")))
@@ -650,10 +653,10 @@ mod tests {
             control(2, Kind::Fill, "field", "Search"),
             control(0, Kind::Text, "text", "Ready"),
         ];
-        let g = grammar(&list, None);
+        let g = grammar(&list, &[]);
         assert!(g.contains("\"click \" (\"1\"|\"2\")") && g.contains("(\"type \"|\"enter \") (\"2\")"));
-        assert!(grammar(&list, Some(1)).contains("\"click \" (\"2\")"));
-        assert!(!grammar(&list[2..], None).contains("click"));
+        assert!(grammar(&list, &[1]).contains("\"click \" (\"2\")"));
+        assert!(!grammar(&list[2..], &[]).contains("click"));
         assert_eq!(list[1].line(), "2 field \"Search\" empty");
         assert_eq!(list[2].line(), "text \"Ready\"");
     }
@@ -743,6 +746,7 @@ mod tests {
             ("Search for naats on YouTube", "video naats"),
             ("Play Atif Aslam's song on YouTube", "video Atif Aslam's song"),
             ("Open YouTube", "open YouTube"),
+            ("Turn on the night light", "settings night light"),
             ("open Notepad and type \"Salam Pakistan\"", "open Notepad"),
             ("Write “kal 5 baje” in Notepad", "open Notepad"),
         ] {
@@ -774,12 +778,14 @@ mod tests {
         let of = |list: &[Control], history: &[String]| obvious(task, history, "Settings", list);
         assert_eq!(of(&list, &[]), Some(Step::Click(3)));
         assert_eq!(of(&list, &opened), Some(Step::Click(3)));
-        assert_eq!(of(&list[1..], &opened), None);
+        assert_eq!(of(&list[1..], &opened), Some(Step::Scroll(true)));
+        assert_eq!(of(&list[1..], &["scroll down (nothing changed)".into()]), None);
         assert_eq!(of(&list, &["click Transparency effects (nothing changed)".into()]), None);
         list[0].state = "off";
         assert_eq!(of(&list, &opened), Some(Step::Done("Transparency effects is off.".into())));
+        let meant = |name: &str, task: &str| switching(task).is_some_and(|(asked, _)| alike(name, &asked));
         assert!(meant("Bluetooth", "Turn Bluetooth on") && !meant("Notifications", "Turn off notifications from WhatsApp"));
-        assert!(!toggles("Play a song"));
+        assert!(switching("Play a song").is_none());
         assert!(!proven(task, &["open colors in Settings".into(), "click Background".into()]));
         assert!(proven("Turn on dark mode", &["click Dark".into()]) && proven("Close the tab", &[]));
     }

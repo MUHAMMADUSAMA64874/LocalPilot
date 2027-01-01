@@ -145,6 +145,24 @@ pub fn top() -> Vec<Shown> {
     list
 }
 
+/// Every window that a person could work in, with its title.
+pub fn open_windows() -> Vec<(HWND, String)> {
+    windows().into_iter().filter_map(shown).filter(|w| !w.popup).map(|w| (w.window, w.title)).collect()
+}
+
+/// Windows keeps a program that starts later behind the window in use. This brings it forward.
+/// An app that was already open counts only when `name` is given.
+pub fn arrive(old: &[(HWND, String)], name: &str) -> bool {
+    let list: Vec<Shown> = windows().into_iter().filter_map(shown).filter(|w| !w.popup && !w.topmost).collect();
+    let fresh = list.iter().position(|w| !old.iter().any(|(window, _)| *window == w.window));
+    let moved = || list.iter().position(|w| steps::browser(&w.app) && !old.iter().any(|(_, title)| *title == w.title));
+    let known = || {
+        let by = |names: Vec<&str>| steps::app(name, names.into_iter());
+        by(list.iter().map(|w| w.title.rsplit(" - ").next().unwrap_or("")).collect()).or_else(|| by(list.iter().map(|w| w.app.as_str()).collect()))
+    };
+    fresh.or_else(moved).or_else(known).is_some_and(|i| front(list[i].window).is_ok())
+}
+
 fn tidy(text: &str, most: usize) -> String {
     let clean: String = text
         .chars()
@@ -173,7 +191,6 @@ pub struct Desk {
     ui: IUIAutomation,
     cache: IUIAutomationCacheRequest,
     seen: IUIAutomationCondition,
-    hidden: IUIAutomationCondition,
 }
 
 impl Desk {
@@ -211,10 +228,7 @@ impl Desk {
             }
             let visible = ui.CreatePropertyCondition(UIA_IsOffscreenPropertyId, &VARIANT::from(false)).map_err(er)?;
             let seen = ui.CreateAndCondition(&visible, &ui.ControlViewCondition().map_err(er)?).map_err(er)?;
-            let below = ui.CreatePropertyCondition(UIA_IsOffscreenPropertyId, &VARIANT::from(true)).map_err(er)?;
-            let turns = ui.CreatePropertyCondition(UIA_IsTogglePatternAvailablePropertyId, &VARIANT::from(true)).map_err(er)?;
-            let hidden = ui.CreateAndCondition(&below, &turns).map_err(er)?;
-            Ok(Self { ui, cache, seen, hidden })
+            Ok(Self { ui, cache, seen })
         }
     }
 
@@ -227,13 +241,7 @@ impl Desk {
         let mut all = Vec::new();
         // An open menu covers the window, so it comes first.
         for shown in windows[1..].iter().chain([main]) {
-            self.collect(shown.window, &self.seen, &mut all)?;
-        }
-        // The switch of the task may sit further down the page. It works from there too.
-        if steps::toggles(task) && !all.iter().any(|f| steps::meant(&f.control.name, task)) {
-            let mut below = Vec::new();
-            self.collect(main.window, &self.hidden, &mut below)?;
-            all.extend(below.into_iter().filter(|f| steps::meant(&f.control.name, task)));
+            self.collect(shown.window, &mut all)?;
         }
         let (title, app, window) = (main.title.clone(), main.app.clone(), main.window);
         all.retain(|f| !steps::frame(&f.control.name, task));
@@ -267,10 +275,10 @@ impl Desk {
         Ok(Screen { window, title, app, controls, elements })
     }
 
-    fn collect(&self, window: HWND, which: &IUIAutomationCondition, all: &mut Vec<Found>) -> Res<()> {
+    fn collect(&self, window: HWND, all: &mut Vec<Found>) -> Res<()> {
         unsafe {
             let root = self.ui.ElementFromHandle(window).map_err(er)?;
-            let list = root.FindAllBuildCache(TreeScope_Descendants, which, &self.cache).map_err(er)?;
+            let list = root.FindAllBuildCache(TreeScope_Descendants, &self.seen, &self.cache).map_err(er)?;
             for i in 0..list.Length().unwrap_or(0).min(4000) {
                 if let Some(found) = list.GetElement(i).ok().and_then(|e| found(e)) {
                     all.push(found);
@@ -373,12 +381,11 @@ fn found(element: IUIAutomationElement) -> Option<Found> {
             return None;
         }
         let area = e.CachedBoundingRectangle().ok()?;
-        let kind = e.CachedControlType().ok()?;
-        let (invoke, toggle) = (flag(UIA_IsInvokePatternAvailablePropertyId), flag(UIA_IsTogglePatternAvailablePropertyId));
-        // A switch below the visible part of a page has no size.
-        if !toggle && (area.right - area.left < 4 || area.bottom - area.top < 4) {
+        if area.right - area.left < 4 || area.bottom - area.top < 4 {
             return None;
         }
+        let kind = e.CachedControlType().ok()?;
+        let (invoke, toggle) = (flag(UIA_IsInvokePatternAvailablePropertyId), flag(UIA_IsTogglePatternAvailablePropertyId));
         let (value, read_only) = (flag(UIA_IsValuePatternAvailablePropertyId), flag(UIA_ValueIsReadOnlyPropertyId));
         let (role, kind) = match kind {
             UIA_EditControlTypeId if !read_only => ("field", Kind::Fill),
@@ -546,9 +553,6 @@ fn write(window: HWND, text: &str) -> Res<()> {
 
 // A real click, then the pointer goes back.
 fn tap(window: HWND, e: &IUIAutomationElement, area: &RECT) -> Res<()> {
-    if area.right - area.left < 4 {
-        return Err("That control is not in view.".into());
-    }
     front(window)?;
     unsafe {
         let mut at = POINT::default();
