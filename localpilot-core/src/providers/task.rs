@@ -8,6 +8,7 @@ use std::{
     time::Duration,
 };
 mod apps;
+mod quick;
 mod screen;
 mod steps;
 use screen::{Desk, Screen};
@@ -22,35 +23,38 @@ pub fn look() -> Result<Value, String> {
     Ok(json!({"app":screen.app,"title":screen.title,"text":screen.text(),"ms":start.elapsed().as_millis() as u64}))
 }
 
-/// Finds an installed app by its spoken name. Opens it once the user has agreed.
-pub fn open(name: &str, approved: bool) -> Result<Value, String> {
-    let list = Desk::open().map(|_| apps::list())?;
-    let app = &list[find(name, &list)?];
-    if approved {
-        apps::open(app)?;
-    }
-    Ok(json!({"name":app.name}))
+/// Sound, light, radios and media keys.
+pub fn quick(what: &str, how: &str) -> Result<Value, String> {
+    quick::run(what, how).map(|text| json!({"text":text}))
 }
 
-fn find(name: &str, list: &[apps::App]) -> Result<usize, String> {
-    let found = steps::app(name, list.iter().map(|a| a.name.as_str())).ok_or("No installed app has that name.")?;
-    Ok(found)
+/// Finds an installed app by its spoken name. Opens it once the user has agreed.
+pub fn open(name: &str, approved: bool) -> Result<Value, String> {
+    Desk::open()?;
+    start(name, approved).map(|name| json!({"name":name}))
+}
+
+// An installed app, or else a website with that name.
+fn start(name: &str, approved: bool) -> Result<String, String> {
+    let list = apps::list();
+    if let Some(app) = steps::app(name, list.iter().map(|a| a.name.as_str())).map(|i| &list[i]) {
+        if let Some(why) = steps::closed(&app.name, "").filter(|_| approved) {
+            return Err(why.into());
+        }
+        return if approved { apps::open(app) } else { Ok(()) }.map(|()| app.name.clone());
+    }
+    let (_, address) = steps::site(name).ok_or("No installed app has that name.")?;
+    if approved { apps::browse(address) } else { Ok(()) }.map(|()| name.to_owned())
 }
 
 fn act(desk: &Desk, screen: &Screen, step: &Step) -> Result<(), String> {
     match step {
-        Step::Open(name) => {
-            if let Some(why) = steps::closed(name, "") {
-                return Err(why.into());
-            }
-            let list = apps::list();
-            let found = find(name, &list)?;
-            if let Some(why) = steps::closed(&list[found].name, "") {
-                return Err(why.into());
-            }
-            apps::open(&list[found])
-        }
+        Step::Open(name) => match steps::closed(name, "") {
+            Some(why) => Err(why.into()),
+            None => start(name, true).map(drop),
+        },
         Step::Web(words) => apps::search(words),
+        Step::Settings(page) => apps::settings(steps::page(page).ok_or("Settings has no such page.")?),
         Step::Click(id) => desk.press(screen, *id),
         Step::Type(id, text) => desk.fill(screen, *id, text, false),
         Step::Enter(id, text) => desk.fill(screen, *id, text, true),
@@ -69,7 +73,9 @@ fn settle(desk: &Desk, task: &str, before: &Screen, starting: bool, stop: &Stop)
     let mut last = desk.read(task)?;
     loop {
         stop.check()?;
-        let changed = last.window != before.window || !starting && (last.title != before.title || last.text() != old);
+        // The app may already be in front. Its own window then shows the change.
+        let changed = last.window != before.window
+            || (!starting || begun.elapsed() > Duration::from_millis(700)) && (last.title != before.title || last.text() != old);
         if begun.elapsed() > if changed { most + Duration::from_millis(1200) } else { most } {
             return Ok(last);
         }
@@ -107,7 +113,7 @@ impl Providers {
         let hints = if transliterated(text) { hints(text) } else { String::new() };
         let (user, grammar) = steps::plan(text, &hints);
         let reply = self.reply("You sort requests for a PC assistant.", &user, grammar, stop)?;
-        Ok(json!({"task":steps::planned(&reply)}))
+        Ok(json!({"task":steps::planned(&reply, text)}))
     }
 
     pub(super) fn do_task(&self, r: &Value, stop: &Stop, send: &impl Fn(&str, Value)) -> Result<Value, String> {
@@ -130,6 +136,20 @@ impl Providers {
         })
     }
 
+    // One line from the model: the next step for what is on screen.
+    fn choose(&self, task: &str, screen: &Screen, history: &[String], banned: Option<usize>, stop: &Stop) -> Result<String, String> {
+        let private = steps::closed(&screen.app, &screen.title).is_some();
+        let (controls, text) = if private {
+            (&[][..], "text \"This window is private. Open another app or ask the user.\"".into())
+        } else {
+            (&screen.controls[..], screen.text())
+        };
+        let done: String = history.iter().enumerate().map(|(i, h)| format!("{}. {h}\n", i + 1)).collect();
+        let done = if done.is_empty() { "nothing\n" } else { &done };
+        let user = format!("Task: {task}\nDone so far:\n{done}Window: {}\nControls:\n{text}", screen.title);
+        self.reply(steps::SYSTEM, &user, &steps::grammar(controls, banned), stop)
+    }
+
     fn steps(&self, r: &Value, stop: &Stop, send: &impl Fn(&str, Value), own: &AtomicBool) -> Result<Value, String> {
         let task = field(r, "value").trim();
         if task.is_empty() || task.len() > 1200 || !safe(task) {
@@ -138,47 +158,34 @@ impl Providers {
         let mut history: Vec<String> = r["history"].as_array().into_iter().flatten().filter_map(|h| h.as_str().map(Into::into)).collect();
         let desk = Desk::open()?;
         let mut screen = desk.read(task)?;
-        let mut banned = None;
-        let mut stuck = 0;
         let mut approved = self.approved(r, &screen)?;
+        let mut first = None;
         let (mut looked, mut thought) = (0, 0);
+        if history.is_empty() && approved.is_none() {
+            if let Some(name) = steps::closing(task) {
+                let name = screen::close(&name)?;
+                return Ok(json!({"state":"done","text":format!("Asked {name} to close."),"history":[format!("close {name}")]}));
+            }
+            let begun = Instant::now();
+            let (system, user, grammar) = steps::place(task, &screen.title);
+            let reply = self.reply(system, &user, &grammar, stop)?;
+            thought += begun.elapsed().as_millis() as u64;
+            first = steps::placed(&reply, task, &screen.app, &screen.title).map(|_| format!("Why: Start here\nDo: {}", reply.trim()));
+        }
+        let (mut banned, mut stuck) = (None, 0);
         for _ in 0..TURNS {
             stop.check()?;
-            let closed = steps::closed(&screen.app, &screen.title);
-            let (why, mut step) = if let Some(step) = approved.take() {
-                (String::new(), step)
-            } else {
-                let begun = Instant::now();
-                let (controls, text) = match closed {
-                    Some(_) => (&[][..], "text \"This window is private. Open another app or ask the user.\"".into()),
-                    None => (&screen.controls[..], screen.text()),
-                };
-                let done = if history.is_empty() {
-                    "nothing".into()
-                } else {
-                    history.iter().enumerate().map(|(i, h)| format!("{}. {h}", i + 1)).collect::<Vec<_>>().join("\n")
-                };
-                let user = format!("Task: {task}\nDone so far:\n{done}\nWindow: {}\nControls:\n{text}", screen.title);
-                let reply = self.reply(steps::SYSTEM, &user, &steps::grammar(controls, banned), stop)?;
-                thought += begun.elapsed().as_millis() as u64;
-                let chosen = steps::parse(&reply).ok_or("The model gave no clear step. Say the task in other words.")?;
-                let control = chosen.1.target().and_then(|id| screen.control(id));
-                let focus = if matches!(&chosen.1, Step::Key(k) if k == "enter") { desk.focused() } else { String::new() };
-                let asked = control.cloned().or_else(|| {
-                    (!focus.is_empty()).then(|| steps::Control { id: 0, kind: steps::Kind::Fill, role: "field", name: focus, value: String::new(), state: "" })
-                });
-                if steps::risky(&chosen.1, asked.as_ref(), &screen.app, task) {
-                    let name = asked.as_ref().map_or("", |c| c.name.as_str());
-                    let text = match &chosen.1 {
-                        Step::Enter(_, text) => format!("Send “{text}” from “{name}”"),
-                        Step::Key(_) => format!("Press Enter in “{name}”"),
-                        Step::Web(words) => format!("Search the web for “{words}”"),
-                        _ => format!("Press “{name}”"),
-                    };
-                    return Ok(json!({"state":"confirm","text":text,"window":screen.title,"history":history,
-                        "approved":{"line":reply,"name":name,"role":asked.as_ref().map_or("", |c| c.role)}}));
-                }
-                chosen
+            let agreed = approved.take();
+            let begun = Instant::now();
+            let line = match (&agreed, first.take()) {
+                (Some(_), _) => String::new(),
+                (None, Some(line)) => line,
+                (None, None) => self.choose(task, &screen, &history, banned, stop)?,
+            };
+            thought += begun.elapsed().as_millis() as u64;
+            let (why, mut step) = match &agreed {
+                Some(step) => (String::new(), step.clone()),
+                None => steps::parse(&line).ok_or("The model gave no clear step. Say the task in other words.")?,
             };
             let control = step.target().and_then(|id| screen.control(id)).cloned();
             let name = control.as_ref().map_or("", |c| c.name.as_str());
@@ -189,42 +196,52 @@ impl Providers {
                     step = Step::Enter(*id, text.clone());
                 }
             }
+            if agreed.is_none() {
+                // Enter goes to the field that has the keyboard.
+                let field = match &step {
+                    Step::Key(key) if key == "enter" => desk.focused(),
+                    _ => name.to_owned(),
+                };
+                let role = control.as_ref().map_or("field", |c| c.role);
+                if steps::risky(&step, role, &field, &screen.app, task) {
+                    return Ok(json!({"state":"confirm","text":step.ask(&field),"window":screen.title,"history":history,
+                        "approved":{"line":line,"name":name,"role":role}}));
+                }
+            }
             let said = step.say(name);
             let end = |state: &str| json!({"state":state,"text":said,"history":history,"lookMs":looked,"thinkMs":thought});
             match step {
                 Step::Done(_) => return Ok(end("done")),
                 Step::Ask(_) => return Ok(end("ask")),
-                _ => {}
+                _ => send("step", json!({"n":history.len()+1,"text":said,"why":why})),
             }
-            send("step", json!({"n":history.len()+1,"text":said,"why":why}));
-            own.store(matches!(&step, Step::Key(k) if k == "esc"), Ordering::Release);
+            own.store(matches!(&step, Step::Key(key) if key == "esc"), Ordering::Release);
             let result = act(&desk, &screen, &step);
             stop.check()?;
             let begun = Instant::now();
-            let next = settle(&desk, task, &screen, matches!(step, Step::Open(_) | Step::Web(_)) && result.is_ok(), stop)?;
+            let starting = matches!(step, Step::Open(_) | Step::Web(_) | Step::Settings(_)) && result.is_ok();
+            let next = settle(&desk, task, &screen, starting, stop)?;
             looked += begun.elapsed().as_millis() as u64;
             screen::escape();
             own.store(false, Ordering::Release);
             let same = next.window == screen.window && next.title == screen.title && next.text() == screen.text();
-            banned = None;
-            match &result {
-                Err(problem) => history.push(format!("{said} (failed: {problem})")),
-                Ok(()) if same => history.push(format!("{said} (nothing changed)")),
-                Ok(()) => history.push(said.clone()),
+            history.push(match result {
+                Err(problem) => format!("{said} (failed: {problem})"),
+                Ok(()) if same => format!("{said} (nothing changed)"),
+                Ok(()) => said,
+            });
+            stuck = if same { stuck + 1 } else { 0 };
+            if stuck == 3 {
+                return Ok(json!({"state":"stuck","text":history.last(),"history":history}));
             }
-            if same {
-                stuck += 1;
-                banned = step.target();
-                if stuck == 3 {
-                    return Ok(json!({"state":"stuck","text":history.last(),"history":history}));
-                }
+            // The model sometimes presses a switch twice and undoes its own work.
+            banned = if same {
+                step.target()
             } else {
-                stuck = 0;
-                // The model sometimes presses a switch twice and undoes its own work.
-                if let Some(c) = control.filter(|c| matches!(c.role, "switch" | "checkbox" | "option")) {
-                    banned = next.controls.iter().find(|n| n.role == c.role && n.name == c.name).map(|n| n.id);
-                }
-            }
+                control
+                    .filter(|c| matches!(c.role, "switch" | "checkbox" | "option"))
+                    .and_then(|c| next.controls.iter().find(|n| n.role == c.role && n.name == c.name).map(|n| n.id))
+            };
             screen = next;
         }
         Ok(json!({"state":"stuck","text":"This task needs more steps than I take at once.","history":history}))
