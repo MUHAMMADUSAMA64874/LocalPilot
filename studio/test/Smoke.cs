@@ -25,6 +25,7 @@ internal static class Smoke {
                 Console.WriteLine("LOOK "+label+" "+seen["ms"]+" ms "+seen["app"]+" | "+seen["title"]+" | "+((string)seen["text"]).Replace("\n"," / "));
                 return (string)seen["text"];
             };
+            // Without a proof the outcome is only shown. The page or the model decides it.
             Action<string,Func<bool>> run=(request,proof)=>{
                 try{
                     look("before");
@@ -33,8 +34,8 @@ internal static class Smoke {
                     Console.WriteLine("PLAN "+request+" => "+plan["task"]+" in "+clock.ElapsedMilliseconds+" ms");
                     var end=core.Query("task",new Map{{"value",plan["task"]??request},{"approved",null}});
                     Console.WriteLine("END "+new JavaScriptSerializer().Serialize(end)+" in "+clock.ElapsedMilliseconds+" ms");
-                    Check(request,proof(),end["state"]);
-                }catch(Exception e){Check(request,false,e.Message);}
+                    if(proof!=null)Check(request,proof(),end["state"]);else look("after");
+                }catch(Exception e){if(proof!=null)Check(request,false,e.Message);else Console.WriteLine("END "+e.Message);}
             };
             Check("Installed app",(string)core.Query("open",new Map{{"value","note pad"},{"approved",false}})["name"]=="Notepad","note pad");
             run("Notepad kholo aur us mein likho Salam Pakistan",()=>look("after").Contains("Salam Pakistan"));
@@ -50,6 +51,8 @@ internal static class Smoke {
             run("Turn off transparency effects",()=>!On("EnableTransparency"));
             run("Close Notepad",()=>true);
             run("Google par biryani ki recipe search karo",()=>look("after").Contains("biryani"));
+            run("YouTube par Atif Aslam ka gaana chala do",null);
+            run("Automatically hide the taskbar",null);
         }
     }
     static int Main(string[] args){
