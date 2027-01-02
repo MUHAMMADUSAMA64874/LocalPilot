@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Security.Cryptography;
@@ -38,7 +39,7 @@ internal static class Profile {
         try{return Marshal.PtrToStringUni(p);}finally{Marshal.FreeCoTaskMem(p);}
     }
     // The one place that names the release. The scripts and other sources read it.
-    internal const string Number="0.9.5";
+    internal const string Number="0.10.0";
     internal const string Version="v"+Number;
     // The 40 prompts are identical. Keep one encrypted session for all patches.
     // Other settings and test fixtures remain version-specific.
@@ -80,9 +81,10 @@ internal static class Profile {
     // The originals stay where they are and nothing that already exists is replaced.
     internal static int Carry(string profiles,string profile){
         int count=0;
-        foreach(string old in new[]{"v0.9.4","v0.9.3","v0.9.2","v0.9.1"}){
-            string from=Path.Combine(profiles,old);
-            if(!Directory.Exists(from))continue;
+        System.Version number;
+        var earlier=Directory.GetDirectories(profiles,"v*").Where(d=>System.Version.TryParse(Path.GetFileName(d).Substring(1),out number)
+            &&!String.Equals(d,profile,StringComparison.OrdinalIgnoreCase)).OrderByDescending(d=>System.Version.Parse(Path.GetFileName(d).Substring(1))).Take(4);
+        foreach(string from in earlier.ToArray()){
             try{
                 count+=Import(from,profile);
                 string look=Path.Combine(from,"appearance.txt"),here=Path.Combine(profile,"appearance.txt");

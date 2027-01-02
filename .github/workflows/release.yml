@@ -27,7 +27,7 @@ jobs:
       - run: |
           tests=interface views=$(printf '%s,' ${{ matrix.part }}-{light,dark}-{1140,820,439,360})
           if [ ${{ matrix.part }} = other ]; then
-            tests='thousand quick-route file-routes phonetic home-unit voice-routing phase2 revision pilot ui desktop file-ui documents models' views=
+            tests='thousand quick-route file-routes phonetic home-unit voice-routing phase2 revision pilot ui desktop file-ui documents models task' views=
           fi
           for test in $tests; do
             echo "== $test"
@@ -84,12 +84,19 @@ jobs:
         run: |
           try { .\install.ps1 -Folder $env:PLACE -Package app\LocalPilot-windows-x64.zip -NoStart }
           catch { "::error title=Install::$_ $($_.InvocationInfo.PositionMessage -replace '\r?\n','%0A')"; exit 1 }
+      # On a new account the first start of Edge shows no window.
+      - name: Start the browser once
+        shell: powershell
+        run: |
+          explorer.exe https://example.com
+          Start-Sleep 20
+          Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          exit 0
       - name: Speak and ask
         shell: powershell
         run: |
-          $lines=@(app\Smoke.exe $env:PLACE studio\test\count.wav)
+          app\Smoke.exe $env:PLACE studio\test\count.wav tasks | ForEach-Object {if($_ -match '^(PASS|FAIL) '){"::notice title=Real models::$_"}else{$_}}
           $code=$LASTEXITCODE
-          $lines | ForEach-Object {"::notice title=Real models::$_"}
           exit $code
       - name: Open the window
         shell: powershell

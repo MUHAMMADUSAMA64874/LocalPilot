@@ -25,7 +25,8 @@ internal sealed class WorkerJob : IDisposable {
     internal WorkerJob(){
         handle=CreateJobObject(IntPtr.Zero,null);
         var limits=new byte[144];
-        BitConverter.GetBytes(0x2000).CopyTo(limits,16);
+        // Ends the worker with the app. Programs that a task opens for the user may leave the job.
+        BitConverter.GetBytes(0x2800).CopyTo(limits,16);
         if(IntPtr.Size!=8||handle.IsInvalid||!SetInformationJobObject(handle,9,limits,limits.Length)){
             handle.Dispose();throw new InvalidOperationException("Unable to protect the local worker.");
         }
@@ -138,7 +139,7 @@ internal sealed class CoreClient:IDisposable {
                 }
                 using(var timer=new Timer(delegate{
                     lock(writes){if(active==n&&job!=null)job.Dispose();}
-                },null,voiceChannel?30000:op=="test"||op=="chat"?1800000:320000,Timeout.Infinite)){
+                },null,voiceChannel?30000:op=="test"||op=="chat"||op=="task"?1800000:320000,Timeout.Infinite)){
                     while(true){
                         var line=reader.ReadLine();
                         if(line==null||line.Length>524288)throw new IOException();

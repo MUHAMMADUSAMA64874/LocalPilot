@@ -32,6 +32,8 @@ const mock=()=>{
   windows:()=>[{id:'9',title:'Work form',app:'Forms'}],
   details:()=>({desktop:true,app:'Excel',steps:[step('click','File','Excel'),step('text','','Excel','ہفتہ وار رپورٹ'),step('key','','Excel','Enter'),step('scroll','Sheet','Excel','-3')]}),
   plan:()=>({ticket:'t',kind:'calculate',text:'48 × 7 = 336',note:true,save:true}),
+  pilotFloat:()=>true,pilotPlan:()=>({task:'Message Ali on WhatsApp: I will be 10 minutes late'}),
+  pilotApp:()=>({name:'Visual Studio Code'}),pilotTask:()=>window.fake.task,
   voiceDemo:()=>({duration:1300}),pilotChat:()=>window.fake.answer||'اسلام آباد پاکستان کا دارالحکومت ہے۔ یہ 1967 میں کراچی کی جگہ دارالحکومت بنا۔'
  };
  window.chrome=window.chrome||{};window.chrome.webview={addEventListener:(_,fn)=>{receive=fn},postMessage(q){
@@ -41,6 +43,15 @@ const mock=()=>{
 };
 const go=name=>p=>p.click('nav [data-go='+name+']');
 const speak=text=>p=>p.evaluate(t=>acceptSpeech(t),text);
+const doTask=async(p,result)=>{
+ await p.evaluate(async result=>{
+  fake.task=result;if(!result)fake.hold='pilotTask';
+  await acceptSpeech('WhatsApp par Ali ko message bhej do');confirmPilot();await new Promise(r=>setTimeout(r,0));
+  fakeEvent('taskStep',{n:1,text:'open WhatsApp'});
+ },result);
+ await p.waitForTimeout(40);
+ if(!result)await p.evaluate(()=>{fakeEvent('taskStep',{n:1,text:'open WhatsApp'});fakeEvent('taskStep',{n:2,text:'click Ali Work, 2 unread messages'})})
+};
 const screens={
  home:async()=>{},
  'home, first run':async p=>p.evaluate(async()=>{fake.empty=true;await sync();pilotHome()}),
@@ -53,6 +64,13 @@ const screens={
  'approve a routine':speak('Run Weekly report'),
  'approve file moves':speak('Desktop ki files tarteeb de do'),
  'approve a new folder':speak('Create a folder named Bills on Desktop'),
+ 'approve a task':speak('WhatsApp par Ali ko message bhej do'),
+ 'approve an installed app':speak('Open VS Code'),
+ 'task running':async p=>{await doTask(p,null);await p.waitForSelector('.pSteps li')},
+ 'task asks before sending':async p=>doTask(p,{state:'confirm',text:'enter I will be 10 minutes late in Type a message',window:'WhatsApp',history:[],approved:{line:'x'}}),
+ 'task asks a question':async p=>doTask(p,{state:'ask',text:'Which Ali do you mean?',history:[]}),
+ 'task finished':async p=>doTask(p,{state:'done',text:'The message was sent.',history:[]}),
+ 'task unfinished':async p=>doTask(p,{state:'stuck',text:'click Send (nothing changed)',history:[]}),
  'file count':speak('How many files are in Desktop?'),
  'files found':speak('Downloads mein Usama dhoondo'),
  'no files found':speak('Find zzz in Downloads'),

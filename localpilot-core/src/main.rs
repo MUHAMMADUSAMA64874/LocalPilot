@@ -109,6 +109,9 @@ fn main() -> io::Result<()> {
                         stop.cancel()
                     }
                 };
+                if let Some(done) = providers::device(&req) {
+                    return done;
+                }
                 match &*svc {
                     Service::Voice(v) => v.run(&req, &stop, send),
                     Service::Chat(c) => c.run(&req, &stop, send),

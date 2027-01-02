@@ -9,7 +9,8 @@ use serde_json::{json, Value};
 use std::{path::PathBuf, time::Instant};
 
 mod document;
-use crate::guidance::{english_first, roman_answer, user_prompt, SYSTEM};
+mod task;
+use crate::guidance::{english_first, roman_answer, user_prompt, SYSTEM, THREE_LINES};
 fn field<'a>(v: &'a Value, k: &str) -> &'a str {
     v[k].as_str().unwrap_or("")
 }
@@ -60,6 +61,16 @@ fn catalog(id: &str, url: &str, stop: &Stop) -> Result<Vec<String>, String> {
         }
     }
     Ok(out)
+}
+
+/// Requests that need no model. Any channel answers them, also while a model loads.
+pub fn device(r: &Value) -> Option<Result<Value, String>> {
+    Some(match field(r, "op") {
+        "look" => task::look(),
+        "quick" => task::quick(field(r, "value"), field(r, "how")),
+        "open" => task::open(field(r, "value"), r["approved"] == true),
+        _ => return None,
+    })
 }
 
 pub struct Providers {
@@ -160,6 +171,10 @@ impl Providers {
                 self.resident.stop();
                 return Ok(self.resident.status());
             }
+            "plan" | "task" => {
+                let _busy = self.resident.busy();
+                return if op == "plan" { self.plan_task(r, stop) } else { self.do_task(r, stop, &send) };
+            }
             "chat" | "test" | "classify" | "warm" | "prime" => {}
             _ => return Err("Unknown model request.".into()),
         }
@@ -181,13 +196,15 @@ impl Providers {
         match op {
             "warm" => Ok(self.resident.status()),
             "prime" => {
-                let body = json!({"model":session.model,"messages":[{"role":"system","content":SYSTEM},
-                    {"role":"user","content":"Say OK."}],"temperature":0,"max_tokens":1,
-                    "seed":1103,"stream":false,"cache_prompt":true,"id_slot":0,
-                    "chat_template_kwargs":{"enable_thinking":false}});
-                session
-                    .http
-                    .json("/v1/chat/completions", Some(&body), stop)?;
+                // The fixed texts are read ahead. A processor would be busy with them for too long.
+                let tasks = if session.device == "cuda" { &task::PROMPTS[..] } else { &[] };
+                for system in tasks.iter().chain([&SYSTEM]) {
+                    let body = json!({"model":session.model,"messages":[{"role":"system","content":system},
+                        {"role":"user","content":"Say OK."}],"temperature":0,"max_tokens":1,
+                        "seed":1103,"stream":false,"cache_prompt":true,
+                        "chat_template_kwargs":{"enable_thinking":false}});
+                    session.http.json("/v1/chat/completions", Some(&body), stop)?;
+                }
                 Ok(self.resident.status())
             }
             "classify" => {
@@ -292,7 +309,7 @@ impl Session {
             let req = json!({"model":self.model,"messages":[{"role":"system","content":system},
                 {"role":"user","content":user},{"role":"assistant","content":prefix}],
                 "grammar":grammar,"temperature":0,"max_tokens":n,"seed":1103,"stream":false,
-                "cache_prompt":true,"id_slot":0,"chat_template_kwargs":{"enable_thinking":false}});
+                "cache_prompt":true,"chat_template_kwargs":{"enable_thinking":false}});
             let v = self.http.json("/v1/chat/completions", Some(&req), stop)?;
             let answer = &v["choices"][0];
             if answer["finish_reason"] != "stop" || !answer["message"]["content"].is_string() {
@@ -310,7 +327,7 @@ impl Session {
             "/completion",
             Some(
                 &json!({"prompt":text,"grammar":grammar,"n_predict":n,"temperature":0,
-           "seed":1103,"stream":false,"id_slot":0,"cache_prompt":true}),
+           "seed":1103,"stream":false,"cache_prompt":true}),
             ),
             stop,
         )
@@ -357,6 +374,7 @@ impl Session {
         &self,
         input: &str,
         user: &str,
+        grammar: &str,
         transform: bool,
         stop: &Stop,
         send: &impl Fn(&str, Value),
@@ -394,10 +412,12 @@ impl Session {
             "temperature":0,"stream":true,"max_tokens":limit});
         if self.builtin {
             payload["seed"] = json!(1103);
-            payload["id_slot"] = json!(0);
             payload["cache_prompt"] = json!(true);
             payload["stream_options"] = json!({"include_usage":true});
             payload["chat_template_kwargs"] = json!({"enable_thinking":false});
+            if !grammar.is_empty() {
+                payload["grammar"] = json!(grammar);
+            }
         }
         let path = if self.builtin {
             "/v1/chat/completions"

@@ -300,7 +300,7 @@ function resolveText(text,route){
 // Two resident models transcribe the finished utterance before Whisper starts.
 // Skip Whisper only if both transcripts reach one safe route, or both spell the
 // same Urdu or Hindi sentence. Every other case keeps the slower final decoder.
-const answersOnly=['stop','time','date','math','library','history'];
+const answersOnly=['quick','stop','time','date','math','library','history'];
 const urduGrammar=/^(?:ہے|ہیں|ہوں|ہو|تھا|تھی|تھے|کا|کی|کے|کو|میں|سے|پر|نے|کر|کرو|کریں|دو|کیا|کیوں|کیسے|یہ|وہ|اور|بتاؤ|بتاو|مجھے|میرا|میری|میرے|نہیں|گا|گی|گے|کب|کون|کیسا|کیسی|ایک|لیے|لئے|کروں|سکتا|سکتی|رہا|رہی|بھی|کوئی|کچھ|سناؤ|سناو|چاہیے|چاہئے|جو|کہ|ہوئے|گیا|گئی)$/u;
 function sameRoute(a,b){
  if(a.kind!==b.kind)return false;
@@ -308,6 +308,7 @@ function sameRoute(a,b){
  switch(a.kind){
  case 'stop':case 'time':case 'date':case 'library':case 'history':case 'noAction':return true;
  case 'math':return a.expr===b.expr&&a.unitUrdu===b.unitUrdu;
+ case 'quick':return a.id===b.id&&a.value===b.value;
  case 'open':return a.id===b.id;
  case 'question':return !!a.choices?.length&&a.choices.map(c=>c.id).join()===b.choices.map(c=>c.id).join();
  case 'batch':return a.ids.join()===b.ids.join();
@@ -319,13 +320,13 @@ function sameRoute(a,b){
 }
 // Kinds that a single transcript may start if the other model heard no command at all.
 // None of them changes a file without a preview, and a batch still needs approval.
-const commandKinds=['open','batch','organize','files','math','time','date','library','history','routine','stop'];
+const commandKinds=['quick','open','batch','organize','files','math','time','date','library','history','routine','stop'];
 const refuses=text=>/(?:^| )(?:مت|نہیں|mat|nahi[n]?|nhi|not|never)(?: |$)/u.test(spokenForm(text,true)+' '+spokenEnglish(text));
 function agree(ur,hi){
  const phonetic=window.LocalPilotPhonetic;
  if(!phonetic||typeof ur!=='string'||typeof hi!=='string'||ur.length>1200||hi.length>1200||
     prev||pilot.selection||pilot.lang==='en'||(!ur.trim()&&!hi.trim()))return null;
- const look=text=>text.trim()?resolve(text,localFilesIntent(text)||pilotRoute(text,state,null)):{kind:'none'};
+ const look=text=>text.trim()?quickRoute(text)||resolve(text,localFilesIntent(text)||pilotRoute(text,state,null)):{kind:'none'};
  let a,b;
  // Looking at a route must not leave a clarifying question behind.
  try{a=look(ur);prev=null;b=look(hi)}finally{prev=null}
