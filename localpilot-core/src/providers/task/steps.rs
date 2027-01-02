@@ -215,14 +215,14 @@ pub fn obvious(task: &str, history: &[String], title: &str, controls: &[Control]
     if let Some((step, whole)) = searching(task) {
         return match step {
             Step::Web(what) | Step::Video(what) if whole && !idle && history.len() == 1 => Some(Step::Done(format!("The results for “{what}” are open."))),
-            // The first video that carries the words of the request. Channels and mixes do not play one.
+            // The first video that carries the words of the request. A link with no other word is a channel.
             Step::Video(what) if !whole && !idle && last.starts_with("search YouTube") => {
                 let small = ["song", "songs", "video", "videos", "music", "the", "some", "latest", "new", "best"];
                 let mut asked = words(&what);
                 asked.retain(|w| w.chars().count() > 2 && !small.contains(&w.as_str()));
                 controls
                     .iter()
-                    .find(|c| c.role == "link" && !asked.is_empty() && !has(&c.name, &["subscribers", "mix", "playlist"]) && asked.iter().all(|w| words(&c.name).contains(w)))
+                    .find(|c| c.role == "link" && !asked.is_empty() && words(&c.name).len() > asked.len() + 1 && !has(&c.name, &["subscribers", "mix", "playlist", "topic"]) && asked.iter().all(|w| words(&c.name).contains(w)))
                     .map(|c| Step::Click(c.id))
             }
             Step::Video(_) if last.starts_with("click ") && controls.iter().any(|c| c.value.contains("youtube.com/watch")) => {
@@ -839,11 +839,13 @@ mod tests {
 let mut page = [
             control(1, Kind::Fill, "field", "Address and search bar"),
             control(2, Kind::Press, "link", "Dil Channel @dil 4M subscribers"),
+            control(4, Kind::Press, "link", "Dil"),
             control(3, Kind::Press, "link", "Dil Diyan Gallan Song | Atif Aslam"),
         ];
         let of = |page: &[Control], last: &str| obvious(song, &[last.to_owned()], "YouTube", page);
         assert_eq!(of(&page, "search YouTube for Dil"), Some(Step::Click(3)));
         assert_eq!(of(&page, "click Dil Diyan Gallan Song"), None);
+        assert_eq!(obvious("Play a song on YouTube", &["search YouTube for a song".into()], "YouTube", &page), None);
         page[0].value = "https://www.youtube.com/watch?v=abc".into();
         assert!(matches!(of(&page, "click Dil Diyan Gallan Song"), Some(Step::Done(_))));
     }
