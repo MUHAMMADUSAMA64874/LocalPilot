@@ -1,0 +1,30 @@
+name: Try links
+on:
+  push:
+    paths: ['.github/workflows/try.yml']
+jobs:
+  links:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - shell: powershell
+        run: |
+          function Show($name){
+            Start-Sleep 12
+            "--- $name"
+            Get-Process|Where-Object {$_.ProcessName -match 'edge|chrome|OpenWith|firefox|iexplore|PickerHost'}|Group-Object ProcessName|ForEach-Object {"$($_.Name) x$($_.Count): "+(($_.Group|ForEach-Object MainWindowTitle|Where-Object {$_}) -join ' | ')}
+          }
+          function Shut{Get-Process|Where-Object {$_.ProcessName -match 'msedge$|chrome$|OpenWith|firefox'}|Stop-Process -Force -ErrorAction SilentlyContinue;Start-Sleep 2}
+          foreach($p in 'http','https'){"$p choice: "+(Get-ItemProperty "HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\$p\UserChoice" -ErrorAction SilentlyContinue).ProgId
+            "$p class: "+(Get-ItemProperty "Registry::HKEY_CLASSES_ROOT\$p\shell\open\command" -ErrorAction SilentlyContinue).'(default)'}
+          Get-ChildItem HKLM:\Software\Clients\StartMenuInternet,'HKLM:\Software\Microsoft\Windows\CurrentVersion\App Paths' -ErrorAction SilentlyContinue|Where-Object {$_.PSChildName -match 'edge|chrome|firefox|IEXPLORE'}|ForEach-Object PSPath
+          Show 'before'
+          & rundll32.exe 'url.dll,FileProtocolHandler' 'https://example.com/?q=rundll';Show 'rundll32';Shut
+          cmd /c 'explorer.exe "https://example.com/?q=explorer"';Show 'explorer';Shut
+          try{Start-Process 'https://example.com/?q=shell'}catch{"$_"};Show 'ShellExecute';Shut
+          cmd /c 'start "" chrome "https://example.com/?q=chrome"';Show 'start chrome';Shut
+          cmd /c 'explorer.exe "microsoft-edge:https://example.com/?q=edge"';Show 'microsoft-edge';Shut
+          New-Item 'HKCU:\Software\Classes\https\shell\open\command' -Force|Out-Null
+          Set-ItemProperty 'HKCU:\Software\Classes\https' 'URL Protocol' ''
+          Set-ItemProperty 'HKCU:\Software\Classes\https\shell\open\command' '(default)' '"C:\Program Files\Google\Chrome\Application\chrome.exe" "%1"'
+          cmd /c 'explorer.exe "https://example.com/?q=class"';Show 'explorer after class';Shut
