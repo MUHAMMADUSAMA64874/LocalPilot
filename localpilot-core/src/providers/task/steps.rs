@@ -116,16 +116,25 @@ fn opening(task: &str) -> Option<&str> {
     (words(name).len() < 4 && !name.is_empty() && !has(name, &more)).then_some(name)
 }
 
+// Settings that belong to Windows, whatever window is in front.
+const OWN: [(&str, &str); 10] = [
+    ("taskbar", "taskbar"), ("bluetooth", "bluetooth"), ("night light", "night light"), ("touchpad", "touchpad"),
+    ("wallpaper", "background"), ("desktop background", "background"), ("transparency", "colors"), ("dark mode", "colors"),
+    ("screen resolution", "display"), ("do not disturb", "notifications"),
+];
+fn setting(task: &str) -> Option<Step> {
+    let verbs = ["turn", "switch", "enable", "disable", "activate", "deactivate", "hide", "show", "automatically", "change", "set", "move", "make", "connect", "pair", "adjust"];
+    let first = words(task).into_iter().next()?;
+    let (_, page) = OWN.iter().find(|(name, _)| has(task, &[name]))?;
+    verbs.contains(&first.as_str()).then(|| Step::Settings((*page).into()))
+}
+
 /// The first step, when the words of the task already say it.
 pub fn start(task: &str) -> Option<Step> {
     if let Some((app, _)) = typing(task) {
         return Some(Step::Open(app));
     }
-    // Night light and a few others have a page of their own.
-    if let Some(name) = switching(task).map(|(asked, _)| asked.join(" ")).filter(|name| page(name).is_some()) {
-        return Some(Step::Settings(name));
-    }
-    searching(task).map(|(step, _)| step).or_else(|| opening(task).map(|name| Step::Open(name.into())))
+    searching(task).map(|(step, _)| step).or_else(|| setting(task)).or_else(|| opening(task).map(|name| Step::Open(name.into())))
 }
 
 // "Turn off transparency effects" names one switch and how it should end up.
@@ -206,12 +215,20 @@ pub fn obvious(task: &str, history: &[String], title: &str, controls: &[Control]
     if let Some((step, whole)) = searching(task) {
         return match step {
             Step::Web(what) | Step::Video(what) if whole && !idle && history.len() == 1 => Some(Step::Done(format!("The results for “{what}” are open."))),
-            _ => {
-                // The page takes the name of the video.
-                let name = last.strip_prefix("click ").filter(|_| !idle)?;
-                let (title, name) = (words(title), words(name));
-                (name.len() > 2 && name.iter().take(3).all(|w| title.contains(w))).then(|| Step::Done("The video is open.".into()))
+            // The first video that carries the words of the request. Channels and mixes do not play one.
+            Step::Video(what) if !whole && !idle && last.starts_with("search YouTube") => {
+                let small = ["song", "songs", "video", "videos", "music", "the", "some", "latest", "new", "best"];
+                let mut asked = words(&what);
+                asked.retain(|w| w.chars().count() > 2 && !small.contains(&w.as_str()));
+                controls
+                    .iter()
+                    .find(|c| c.role == "link" && !asked.is_empty() && !has(&c.name, &["subscribers", "mix", "playlist"]) && asked.iter().all(|w| words(&c.name).contains(w)))
+                    .map(|c| Step::Click(c.id))
             }
+            Step::Video(_) if last.starts_with("click ") && controls.iter().any(|c| c.value.contains("youtube.com/watch")) => {
+                Some(Step::Done("The video is open.".into()))
+            }
+            _ => None,
         };
     }
     opening(task).filter(|name| history.len() == 1 && (!idle || has(title, &[name]))).map(|name| Step::Done(format!("{name} is open.")))
@@ -757,6 +774,8 @@ mod tests {
             ("Play Atif Aslam's song on YouTube", "video Atif Aslam's song"),
             ("Open YouTube", "open YouTube"),
             ("Turn on the night light", "settings night light"),
+            ("Automatically hide the taskbar", "settings taskbar"),
+            ("Change the wallpaper", "settings background"),
             ("open Notepad and type \"Salam Pakistan\"", "open Notepad"),
             ("Write “kal 5 baje” in Notepad", "open Notepad"),
         ] {
@@ -770,6 +789,7 @@ mod tests {
             "Open WhatsApp and type \"hi\" to Ali",
             "Search for the invoice in Downloads",
             "Play the newest file",
+            "Find Bluetooth speakers",
             "Write \"hi\" here",
         ] {
             assert_eq!(start(task), None, "{task}");
@@ -816,7 +836,16 @@ mod tests {
         assert!(matches!(found, Some(Step::Done(_))));
         let song = "Play Dil on YouTube";
         assert_eq!(obvious(song, &["search YouTube for Dil".into()], "Dil - YouTube", &[]), None);
-        assert!(obvious(song, &["click Dil Diyan Gallan Song 4 minutes".into()], "Dil Diyan Gallan Song - YouTube", &[]).is_some());
+let mut page = [
+            control(1, Kind::Fill, "field", "Address and search bar"),
+            control(2, Kind::Press, "link", "Dil Channel @dil 4M subscribers"),
+            control(3, Kind::Press, "link", "Dil Diyan Gallan Song | Atif Aslam"),
+        ];
+        let of = |page: &[Control], last: &str| obvious(song, &[last.to_owned()], "YouTube", page);
+        assert_eq!(of(&page, "search YouTube for Dil"), Some(Step::Click(3)));
+        assert_eq!(of(&page, "click Dil Diyan Gallan Song"), None);
+        page[0].value = "https://www.youtube.com/watch?v=abc".into();
+        assert!(matches!(of(&page, "click Dil Diyan Gallan Song"), Some(Step::Done(_))));
     }
 
     #[test]
