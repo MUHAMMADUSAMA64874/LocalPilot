@@ -6,25 +6,34 @@ jobs:
   links:
     runs-on: windows-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        how: [plain, flags, job, rundll]
     steps:
       - shell: powershell
+        env:
+          HOW: ${{matrix.how}}
         run: |
           function Show($name){
-            Start-Sleep 12
             "--- $name"
-            Get-Process|Where-Object {$_.ProcessName -match 'edge|chrome|OpenWith|firefox|iexplore|PickerHost'}|Group-Object ProcessName|ForEach-Object {"$($_.Name) x$($_.Count): "+(($_.Group|ForEach-Object MainWindowTitle|Where-Object {$_}) -join ' | ')}
+            Get-Process|Where-Object {$_.ProcessName -match 'edge|chrome|OpenWith|explorer|rundll'}|Group-Object ProcessName|ForEach-Object {"$($_.Name) x$($_.Count): "+(($_.Group|ForEach-Object MainWindowTitle|Where-Object {$_}) -join ' | ')}
           }
-          function Shut{Get-Process|Where-Object {$_.ProcessName -match 'msedge$|chrome$|OpenWith|firefox'}|Stop-Process -Force -ErrorAction SilentlyContinue;Start-Sleep 2}
-          foreach($p in 'http','https'){"$p choice: "+(Get-ItemProperty "HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\$p\UserChoice" -ErrorAction SilentlyContinue).ProgId
-            "$p class: "+(Get-ItemProperty "Registry::HKEY_CLASSES_ROOT\$p\shell\open\command" -ErrorAction SilentlyContinue).'(default)'}
-          Get-ChildItem HKLM:\Software\Clients\StartMenuInternet,'HKLM:\Software\Microsoft\Windows\CurrentVersion\App Paths' -ErrorAction SilentlyContinue|Where-Object {$_.PSChildName -match 'edge|chrome|firefox|IEXPLORE'}|ForEach-Object PSPath
-          Show 'before'
-          & rundll32.exe 'url.dll,FileProtocolHandler' 'https://example.com/?q=rundll';Show 'rundll32';Shut
-          cmd /c 'explorer.exe "https://example.com/?q=explorer"';Show 'explorer';Shut
-          try{Start-Process 'https://example.com/?q=shell'}catch{"$_"};Show 'ShellExecute';Shut
-          cmd /c 'start "" chrome "https://example.com/?q=chrome"';Show 'start chrome';Shut
-          cmd /c 'explorer.exe "microsoft-edge:https://example.com/?q=edge"';Show 'microsoft-edge';Shut
-          New-Item 'HKCU:\Software\Classes\https\shell\open\command' -Force|Out-Null
-          Set-ItemProperty 'HKCU:\Software\Classes\https' 'URL Protocol' ''
-          Set-ItemProperty 'HKCU:\Software\Classes\https\shell\open\command' '(default)' '"C:\Program Files\Google\Chrome\Application\chrome.exe" "%1"'
-          cmd /c 'explorer.exe "https://example.com/?q=class"';Show 'explorer after class';Shut
+          @'
+          use std::{env,process::{Command,Stdio},os::windows::process::CommandExt,io::Read};
+          #[link(name="kernel32")] extern "system"{fn CreateJobObjectW(a:*const u8,b:*const u16)->isize;fn SetInformationJobObject(j:isize,c:i32,p:*const u8,n:u32)->i32;fn AssignProcessToJobObject(j:isize,p:isize)->i32;fn GetCurrentProcess()->isize;}
+          fn main(){
+            let how=env::args().nth(1).unwrap();
+            if how=="job"{unsafe{let j=CreateJobObjectW(std::ptr::null(),std::ptr::null());let mut info=[0u8;144];info[16..20].copy_from_slice(&0x2800u32.to_le_bytes());
+              println!("job {} {}",SetInformationJobObject(j,9,info.as_ptr(),144),AssignProcessToJobObject(j,GetCurrentProcess()));}}
+            let link="https://example.com/?q=a%20b";
+            let mut c=if how=="rundll"{let mut c=Command::new("rundll32.exe");c.args(["url.dll,FileProtocolHandler",link]);c}else{let mut c=Command::new("explorer.exe");c.raw_arg(format!("\"{link}\""));c};
+            if how!="plain"{c.creation_flags(0x0100_0000|0x0800_0000);}
+            println!("{:?}",c.spawn().map(|c|c.id()));
+            let mut s=String::new();let _=std::io::stdin().read_line(&mut s);
+          }
+          '@|Set-Content t.rs
+          rustc --edition 2021 -A warnings t.rs
+          $p=Start-Process .\t.exe $env:HOW -PassThru -NoNewWindow
+          foreach($n in 1..6){Start-Sleep 8;Show "$($n*8) s"}
+          exit 0
