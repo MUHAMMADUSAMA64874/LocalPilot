@@ -77,7 +77,11 @@ fn settle(desk: &Desk, task: &str, before: &Screen, started: Option<(&str, &[(HW
     thread::sleep(Duration::from_millis(90));
     let mut last = desk.read(task)?;
     // A page shows its frame first and fills in later.
-    let calm = Duration::from_millis(if starting { 600 } else { 220 });
+    let calm = Duration::from_millis(match started {
+        Some(("", _)) => 1200,
+        Some(_) => 600,
+        None => 220,
+    });
     let mut since = Instant::now();
     loop {
         stop.check()?;
