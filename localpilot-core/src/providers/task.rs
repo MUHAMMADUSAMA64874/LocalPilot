@@ -72,7 +72,7 @@ fn act(desk: &Desk, screen: &Screen, step: &Step) -> Result<(), String> {
 fn settle(desk: &Desk, task: &str, before: &Screen, started: Option<(&str, &[(HWND, String)])>, stop: &Stop) -> Result<Screen, String> {
     let begun = Instant::now();
     let starting = started.is_some();
-    let most = Duration::from_millis(if starting { 9000 } else { 900 });
+    let most = Duration::from_millis(if starting { 15000 } else { 900 });
     let old = before.text();
     thread::sleep(Duration::from_millis(90));
     let mut last = desk.read(task)?;
@@ -262,6 +262,9 @@ impl Providers {
                 Ok(()) if same => format!("{said} (nothing changed)"),
                 Ok(()) => said,
             });
+            if same && matches!(step, Step::Web(_) | Step::Video(_)) {
+                return Ok(json!({"state":"stuck","text":"The browser did not open.","history":history}));
+            }
             stuck = if same { stuck + 1 } else { 0 };
             if stuck == 3 {
                 return Ok(json!({"state":"stuck","text":history.last(),"history":history}));
