@@ -198,7 +198,7 @@ function paintThread(){
    const own=!m.me&&!m.reply&&!m.partial,label=m.label||(m.cloud?'Gemini':'');
    return '<div class="pTurn '+(m.me?'pMe':'pAnswer')+'"><div class="pWords">'+(label?'<div class="pBy">'+icon(m.cloud?'cloud':'pilot',16)+esc(label)+'</div>':'')+
    '<div class="pText" dir="auto" translate="no">'+esc(own?T(m.text):m.text)+'</div>'+
-   (m.steps?.length?'<ol class="pSteps" translate="no">'+m.steps.map(x=>'<li dir="auto">'+esc(x)+'</li>').join('')+'</ol>':'')+
+   (m.steps?.length?'<ol class="pSteps" translate="no">'+m.steps.map(x=>'<li dir="auto">'+esc(T(x))+'</li>').join('')+'</ol>':'')+
    (m.files?.items.length?'<div class="pFiles">'+m.files.items.map(f=>'<button class="pFile" data-p="reveal" data-key="'+esc(f.id)+'">'+icon('doc')+'<span translate="no"><b dir="auto">'+esc(f.name)+'</b><small class="facts" dir="ltr"><span>'+esc(f.modified)+'</span><span>'+(f.bytes<1024?f.bytes+' B':Math.ceil(f.bytes/1024).toLocaleString('en')+' KB')+'</span></small></span>'+icon('folder')+'</button>').join('')+'</div>':'')+
    (actions.length?'<div class="pMeta">'+actions.join('')+'</div>':'')+'</div></div>'
  }).join('');

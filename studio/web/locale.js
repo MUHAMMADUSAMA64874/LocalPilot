@@ -27,6 +27,12 @@ window.displayUI=(()=>{
   [/^Requested: (.+)\. Check the window before you continue\.$/,'$1: darkhwast bhej di. Aage barhne se pehle window dekh lein.','$1: درخواست بھیج دی۔ آگے بڑھنے سے پہلے ونڈو دیکھ لیں۔'],
   [/^“Run (.+)”$/,'“$1 chalao”','”$1 چلاؤ“'],[/^Run ([^.]+)$/,'$1 chalayein','$1 چلائیں'],[/^Fill ([^.]+)$/,'$1 mein likhein','$1 میں لکھیں'],[/^Search (Google|YouTube)$/,'$1 par dhoondein','$1 پر تلاش کریں'],
   [/^Thinking with (.+)…$/,'$1 soch raha hai…','$1 سوچ رہا ہے…'],[/^Reading section (.+)$/,'Hissa $1 parh raha hoon','حصہ $1 پڑھ رہا ہوں'],[/^Writing section (.+)$/,'Hissa $1 likh raha hoon','حصہ $1 لکھ رہا ہوں'],
+  // The steps and the end of a task.
+  [/^open (.+) in Settings$/,'Settings mein $1 khola','سیٹنگز میں $1 کھولا'],[/^open (.+)$/,'$1 khola','$1 کھولا'],[/^click (.+)$/,'$1 dabaya','$1 دبایا'],
+  [/^search (the web|YouTube) for (.+)$/,'$1 par talash kiya: $2','$1 پر تلاش کیا: $2'],[/^(type|enter) (.+) in (.+)$/,'$3 mein likha: $2','$3 میں لکھا: $2'],[/^press (.+)$/,'$1 key dabayi','$1 کلید دبائی'],
+  [/^“(.+)” is in (.+)\.$/,'$2 mein “$1” likh diya.','$2 میں ”$1“ لکھ دیا۔'],[/^The results for “(.+)” are open\.$/,'“$1” ke nateeje khul gaye.','”$1“ کے نتائج کھل گئے۔'],
+  [/^Asked (.+) to close\.$/,'$1 ko band hone ka keh diya.','$1 کو بند ہونے کا کہہ دیا۔'],
+  [/^([^.]+) is on\.$/,'$1 on hai.','$1 آن ہے۔'],[/^([^.]+) is off\.$/,'$1 band hai.','$1 بند ہے۔'],[/^([^.]+) is open\.$/,'$1 khul gaya.','$1 کھل گیا۔'],
   [/^I could not finish this task\. Last step: (.+)$/,'Yeh kaam poora nahi ho saka. Aakhri qadam: $1','یہ کام پورا نہیں ہو سکا۔ آخری قدم: $1'],
   [/^Volume is (\d+)%\.$/,'Awaaz $1% hai.','آواز $1% ہے۔'],[/^Brightness is (\d+)%\.$/,'Roshni $1% hai.','روشنی $1% ہے۔'],
   [/^about (\d+)s left$/,'taqreeban $1 second baqi','تقریباً $1 سیکنڈ باقی'],[/^Expires in (\d+)s$/,'$1 second baqi','$1 سیکنڈ باقی'],[/^Running step (\d+)…$/,'Qadam $1 chal raha hai…','قدم $1 جاری ہے…'],
