@@ -84,6 +84,14 @@ jobs:
         run: |
           try { .\install.ps1 -Folder $env:PLACE -Package app\LocalPilot-windows-x64.zip -NoStart }
           catch { "::error title=Install::$_ $($_.InvocationInfo.PositionMessage -replace '\r?\n','%0A')"; exit 1 }
+      # On a new account the first start of Edge shows no window.
+      - name: Start the browser once
+        shell: powershell
+        run: |
+          explorer.exe https://example.com
+          Start-Sleep 20
+          Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          exit 0
       - name: Speak and ask
         shell: powershell
         run: |
