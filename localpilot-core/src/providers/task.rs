@@ -69,10 +69,10 @@ fn act(desk: &Desk, screen: &Screen, step: &Step) -> Result<(), String> {
 
 // Waits until the window has changed and stands still. An app needs longer to start.
 // It may also start behind the window in use. Then it is brought forward.
-fn settle(desk: &Desk, task: &str, before: &Screen, started: Option<(&str, &[(HWND, String)])>, stop: &Stop) -> Result<Screen, String> {
+fn settle(desk: &Desk, task: &str, before: &Screen, started: Option<(&str, &[(HWND, String)])>, link: bool, stop: &Stop) -> Result<Screen, String> {
     let begun = Instant::now();
     let starting = started.is_some();
-    let most = Duration::from_millis(if starting { 15000 } else { 900 });
+    let most = Duration::from_millis(if starting { 15000 } else if link { 2500 } else { 900 });
     let old = before.text();
     thread::sleep(Duration::from_millis(90));
     let mut last = desk.read(task)?;
@@ -80,6 +80,7 @@ fn settle(desk: &Desk, task: &str, before: &Screen, started: Option<(&str, &[(HW
     let calm = Duration::from_millis(match started {
         Some(("", _)) => 1200,
         Some(_) => 600,
+        None if link => 900,
         None => 220,
     });
     let mut since = Instant::now();
@@ -256,7 +257,7 @@ impl Providers {
                 Step::Web(_) | Step::Video(_) => Some(""),
                 _ => None,
             };
-            let next = settle(&desk, task, &screen, started.filter(|_| result.is_ok()).map(|name| (name, &open[..])), stop)?;
+            let next = settle(&desk, task, &screen, started.filter(|_| result.is_ok()).map(|name| (name, &open[..])), control.as_ref().is_some_and(|c| c.role == "link"), stop)?;
             looked += begun.elapsed().as_millis() as u64;
             screen::escape();
             own.store(false, Ordering::Release);
